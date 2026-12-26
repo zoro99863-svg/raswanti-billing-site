@@ -1,0 +1,14 @@
+{
+  "name": "raswanti-billing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first billing and running orders for Raswanti Ice Cream and Fast Food",
+  "scripts": {
+    "check": "node --check app.js && node scripts/check-static-site.js"
+  },
+  "devDependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/hin": "1.0.0",
+    "tesseract.js": "7.0.0"
+  }
+}

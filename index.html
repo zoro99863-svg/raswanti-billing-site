@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <title>Raswanti Billing</title>
+    <meta name="description" content="Local billing, running orders, KOT, reports, and menu management for Raswanti Ice Cream and Fast Food." />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <link rel="stylesheet" href="styles.css?v=20261226q" />
+    <script src="assets/ocr/tesseract.min.js" defer></script>
+    <script src="app.js?v=20261226q" defer></script>
+  </head>
+  <body>
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Raswanti Billing home" data-view="home">
+        <img class="brand-logo" src="assets/raswanti-logo.jpeg" alt="Raswanti Ice Cream and Fast Food" />
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-button active" type="button" data-view="home"><span aria-hidden="true">⌂</span><span>Home</span></button>
+        <button class="nav-button" type="button" data-view="billing"><span aria-hidden="true">♧</span><span>Items</span></button>
+        <button class="nav-button mobile-orders-nav" type="button" data-view="running"><span aria-hidden="true">▤</span><span>Orders</span></button>
+        <button class="nav-button" type="button" data-view="bills"><span aria-hidden="true">▥</span><span>Reports</span></button>
+        <button class="nav-button" type="button" data-view="more"><span aria-hidden="true">☰</span><span>More</span></button>
+      </nav>
+      <button class="running-shortcut" type="button" data-view="running">View Running Orders <span aria-hidden="true">↗</span></button>
+      <button class="store-profile" type="button" data-view="more">
+        <span class="store-avatar">RI</span>
+        <span><strong>Raswanti Ice Cream</strong><small>In-house account</small></span>
+        <span aria-hidden="true">›</span>
+      </button>
+    </aside>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <button class="sidebar-toggle" type="button" aria-label="Toggle menu">‹</button>
+        <h1 id="topbarTitle">Home</h1>
+        <div class="header-tools">
+          <span class="local-badge"><span aria-hidden="true"></span> Saved on this device</span>
+        </div>
+      </header>
+      <div id="notice" class="notice" role="status" hidden></div>
+
+      <main>
+        <section id="homeView" class="view dashboard-view">
+          <div class="trial-banner">
+            <div><strong>Local in-house billing</strong><span>Complete billing, items and reports run entirely on this device.</span></div>
+            <button class="button trial-button" type="button" data-view="billing">Start new sale</button>
+          </div>
+          <div class="metric-grid">
+            <article class="metric-card"><div><span>Today's orders</span><strong id="todayOrders">0</strong></div><div><span>Today's sales</span><strong id="todaySales">₹0</strong></div></article>
+            <article class="metric-card running-metric" data-view="running"><div><span>Running orders</span><strong id="runningOrders">0</strong></div><div><span>To collect</span><strong id="toCollect">₹0</strong></div></article>
+            <article class="metric-card"><div><span>Average order value</span><strong id="averageOrder">₹0</strong></div></article>
+          </div>
+          <div class="dashboard-grid">
+            <section class="chart-card">
+              <div class="chart-toolbar">
+                <select id="salesPeriod" aria-label="Sales period">
+                  <option value="7">Last 7 days</option>
+                  <option value="30">Last 30 days</option>
+                  <option value="today">Today</option>
+                </select>
+                <div class="chart-tabs">
+                  <button class="active" type="button" data-dashboard-metric="sales">Total Sales</button>
+                  <button type="button" data-dashboard-metric="orders">Total Orders</button>
+                  <button type="button" data-dashboard-metric="average">Average Order Value</button>
+                </div>
+              </div>
+              <div class="chart-area" aria-label="Sales chart">
+                <div class="chart-y" id="chartAxis"></div>
+                <div class="chart-bars" id="salesChart"></div>
+              </div>
+            </section>
+            <div class="dashboard-side">
+              <section class="feature-card"><div><p>Print bills</p><strong>Ready for the counter</strong><span>Print customer bills with your device printer.</span><button class="button button-outline" type="button" data-view="bills">View bills</button></div></section>
+              <section class="top-items-card"><div class="card-title"><strong>Top selling items</strong><div><span>Sold</span><span>Revenue</span></div></div><div id="topItems"><p class="no-data">No Data Available</p></div></section>
+            </div>
+          </div>
+        </section>
+      <section id="billingView" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">COUNTER POS</p>
+            <h1>New bill</h1>
+            <p class="muted">Tap an item to add it. Adjust quantities in the bill.</p>
+          </div>
+          <div class="today-label" id="todayLabel"></div>
+        </div>
+
+        <div class="billing-layout">
+          <section class="catalog-panel" aria-label="Product menu">
+            <div class="catalog-toolbar">
+              <label class="search-box">
+                <span aria-hidden="true">⌕</span>
+                <input id="productSearch" type="search" placeholder="Search items..." autocomplete="off" />
+                <kbd>/</kbd>
+              </label>
+              <button class="button button-outline" type="button" data-open-product>Add product</button>
+            </div>
+            <div class="category-list" id="categoryList" aria-label="Product categories"></div>
+            <div class="product-grid" id="productGrid"></div>
+            <p class="empty-state" id="emptyProducts" hidden>No products found. Add a product to get started.</p>
+          </section>
+
+          <aside class="bill-panel" aria-label="Current bill">
+            <div class="bill-heading">
+              <div>
+                <p class="eyebrow">CURRENT SALE</p>
+                <h2>Current bill</h2>
+              </div>
+              <button class="text-button" id="clearCartButton" type="button">Clear</button>
+            </div>
+            <label class="customer-field">
+              <span>Customer <small>(optional)</small></span>
+              <input id="customerName" type="text" placeholder="Walk-in customer" maxlength="60" />
+            </label>
+            <div id="cartItems" class="cart-items"></div>
+            <p class="cart-empty" id="emptyCart">Your bill is empty.<br />Choose items from the menu.</p>
+            <div class="bill-calculations">
+              <div class="calculation-row"><span>Subtotal</span><strong id="subtotalAmount">₹0.00</strong></div>
+              <label class="calculation-row discount-row">
+                <span>Discount</span>
+                <span class="money-input"><span>₹</span><input id="discountInput" type="number" min="0" step="0.01" value="0" aria-label="Discount amount in rupees" /></span>
+              </label>
+              <label class="calculation-row tax-row">
+                <span>GST <span class="tax-rate-wrap">(<input id="taxRateInput" type="number" min="0" max="28" step="0.1" value="0" aria-label="GST rate percentage" />%)</span></span>
+                <strong id="taxAmount">₹0.00</strong>
+              </label>
+              <div class="calculation-row total-row"><span>Total</span><strong id="totalAmount">₹0.00</strong></div>
+            </div>
+            <button class="button button-primary checkout-button" id="checkoutButton" type="button" disabled>
+              Take payment <span id="checkoutTotal">₹0.00</span>
+            </button>
+            <p class="secure-note">No account or password needed. Your bills stay in this browser.</p>
+          </aside>
+        </div>
+      </section>
+
+      <section id="runningView" class="view" hidden>
+        <div class="running-heading">
+          <div>
+            <p class="eyebrow">COUNTER ORDERS</p>
+            <h1>Running orders</h1>
+            <p class="muted">Manage open tables, dine-in, takeaway and delivery orders.</p>
+          </div>
+          <div class="running-heading-actions">
+            <button class="button button-outline" type="button" id="viewClosedOrdersButton">Closed orders</button>
+            <button class="button button-primary" type="button" id="addRunningOrderButton">＋ Add order</button>
+          </div>
+        </div>
+        <div class="running-tabs" id="runningTabs">
+          <button class="active" type="button" data-running-filter="all">All orders</button>
+          <button type="button" data-running-filter="dine-in">Dine-in</button>
+          <button type="button" data-running-filter="takeaway">Takeaway</button>
+          <button type="button" data-running-filter="delivery">Delivery</button>
+        </div>
+        <div class="running-orders-grid" id="runningOrdersGrid"></div>
+        <p class="empty-state" id="emptyRunningOrders" hidden>No running orders. Add a new order to start.</p>
+      </section>
+
+      <section id="billsView" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">SALES HISTORY</p>
+            <h1>Bills</h1>
+            <p class="muted">Completed bills saved on this device.</p>
+          </div>
+          <label class="search-box history-search">
+            <span aria-hidden="true">⌕</span>
+            <input id="billSearch" type="search" placeholder="Search bill number or customer..." autocomplete="off" />
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Bill number</th><th>Date &amp; time</th><th>Customer</th><th>Payment</th><th class="align-right">Total</th><th></th></tr></thead>
+            <tbody id="billRows"></tbody>
+          </table>
+          <p class="empty-state" id="emptyBills" hidden>No completed bills yet.</p>
+        </div>
+      </section>
+
+      <section id="productsView" class="view" hidden>
+        <div class="page-heading products-page-heading">
+          <div>
+            <p class="eyebrow">YOUR MENU</p>
+            <h1>Products</h1>
+            <p class="muted">Add and update the items you sell at the counter.</p>
+          </div>
+          <div class="products-heading-actions">
+            <button class="button button-outline" type="button" data-open-menu-import>Scan / upload menu</button>
+            <button class="button button-primary" type="button" data-open-product>＋ Add product</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Product</th><th>Category</th><th class="align-right">Price</th><th></th></tr></thead>
+            <tbody id="productRows"></tbody>
+          </table>
+          <p class="empty-state" id="emptyProductRows" hidden>No products added yet.</p>
+        </div>
+      </section>
+
+      <section id="moreView" class="view" hidden>
+        <div class="page-heading"><div><p class="eyebrow">SETTINGS</p><h1>More</h1><p class="muted">Manage this in-house billing setup.</p></div></div>
+        <div class="settings-grid">
+          <section class="settings-card"><span class="settings-icon">▦</span><div><strong>Product menu</strong><p>Add, edit or remove items sold at the counter.</p></div><button class="button button-outline" type="button" data-view="products">Manage items</button></section>
+          <section class="settings-card"><span class="settings-icon">⇩</span><div><strong>Export backup</strong><p>Download products and completed bills as JSON.</p></div><button class="button button-outline" id="backupButton" type="button">Export backup</button></section>
+          <section class="settings-card"><span class="settings-icon">₹</span><div><strong>GST settings</strong><p>Set a default GST rate for every new bill.</p></div><label class="settings-rate"><input id="moreTaxRate" type="number" min="0" max="28" step="0.1" value="0" />%</label></section>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="runningOrderDialog" class="app-dialog order-dialog">
+      <div class="order-dialog-header">
+        <button class="order-back-button" type="button" data-close-dialog aria-label="Back to Running Orders">← <span>Back</span></button>
+        <div class="order-dialog-heading"><p class="eyebrow">RUNNING ORDER</p><h2 id="runningOrderDialogTitle">Add Order</h2></div>
+        <div class="order-dialog-tools"><button class="icon-button" type="button" id="runningOrderSettingsButton" aria-label="Order settings">⚙</button><button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button></div>
+      </div>
+      <div class="order-workspace">
+        <aside class="table-rail">
+          <span class="rail-label">TABLES</span>
+          <button class="table-button active" type="button" data-order-table="1"><strong>#1</strong><span id="tableOneAmount">₹0.00</span><small>× CLOSE</small></button>
+          <button class="table-add" type="button" id="addTableButton" aria-label="Add table">＋</button>
+        </aside>
+        <section class="order-menu">
+          <div class="order-search-row">
+            <label class="search-box"><span aria-hidden="true">⌕</span><input id="orderItemSearch" type="search" placeholder="Search or quick add items..." /></label>
+            <button class="button button-outline" type="button" data-open-product>＋ Add item</button>
+          </div>
+          <div class="order-products" id="orderProducts"></div>
+          <div class="order-menu-setup">
+            <strong>Setup your entire menu</strong>
+            <div>
+              <button type="button" data-open-menu-import data-menu-import-mode="photo"><span>▧</span><span><b>Scan menu photo</b><small>Recognize names and prices</small></span></button>
+              <button type="button" data-open-menu-import data-menu-import-mode="csv"><span>◆</span><span><b>Upload menu CSV</b><small>Import a spreadsheet file</small></span></button>
+              <button type="button" data-open-product><span>＋</span><span><b>Quick add item</b><small>Faster than writing it on paper</small></span></button>
+            </div>
+          </div>
+        </section>
+        <aside class="order-summary">
+          <h3>Order summary</h3>
+          <div class="order-mode" id="orderMode">
+            <button class="active" type="button" data-order-mode="dine-in">🍽 Dine-in</button>
+            <button type="button" data-order-mode="takeaway">🛍 Takeaway</button>
+            <button type="button" data-order-mode="delivery">🚚 Delivery</button>
+          </div>
+          <div class="order-fields" id="orderFields">
+            <select id="orderTableSelect" aria-label="Select table"><option value="">Select Table</option></select>
+            <select id="orderCustomerSelect" aria-label="Select customer"><option value="">Select Customer</option></select>
+          </div>
+          <button class="customer-add-button" id="addOrderCustomerButton" type="button">＋ Add customer</button>
+          <div class="order-items" id="orderItems"></div>
+          <button class="button button-outline kot-preview-button" id="previewKotButton" type="button">Print KOT</button>
+          <div class="order-payment">
+            <button class="payment-summary-toggle" id="paymentSummaryToggle" type="button" aria-expanded="true" aria-controls="orderPaymentDetails">Payment summary <span>⌄</span></button>
+            <div id="orderPaymentDetails">
+              <div class="order-calculations">
+                <div><span>Subtotal</span><strong id="orderSubtotal">₹0.00</strong></div>
+                <label><span>Discount (₹)</span><input id="orderDiscount" type="number" min="0" step="0.01" value="0" inputmode="decimal" /></label>
+                <div id="orderLoyaltyDiscountRow" hidden><span>Customer loyalty</span><strong id="orderLoyaltyDiscount">₹0.00</strong></div>
+                <div><span>GST (<span id="orderTaxRateLabel">0</span>%)</span><strong id="orderTaxAmount">₹0.00</strong></div>
+                <label><span>Service charge (₹)</span><input id="orderServiceCharge" type="number" min="0" step="0.01" value="0" inputmode="decimal" /></label>
+              </div>
+              <div class="order-total-row"><span>Total</span><strong id="orderDialogTotal">₹0.00</strong></div>
+              <select id="orderPaymentMethod" aria-label="Payment method"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Card">Card</option></select>
+              <div class="order-actions">
+                <button class="button button-outline save-order-button" type="button" id="saveRunningOrderButton">Save order</button>
+                <button class="button button-outline" type="button" id="billOnlyRunningOrderButton">Bill</button>
+                <button class="button button-primary" type="button" id="billPrintRunningOrderButton">Bill &amp; Print</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <button class="mobile-running-fab" id="mobileRunningFab" type="button" data-close-dialog aria-label="Return to Running Orders" title="Return to Running Orders"><span aria-hidden="true">↩</span></button>
+    </dialog>
+
+    <dialog id="kotDialog" class="app-dialog kot-dialog">
+      <div class="dialog-heading no-print">
+        <div><p class="eyebrow">KITCHEN TICKET</p><h2>Print KOT</h2></div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div id="kotContent" class="kot-content"></div>
+      <div class="receipt-actions no-print">
+        <button class="button button-outline" type="button" data-close-dialog>Cancel</button>
+        <button class="button button-primary" type="button" id="printKotButton">Print KOT</button>
+      </div>
+    </dialog>
+
+    <dialog id="customerDialog" class="app-dialog">
+      <form id="customerForm">
+        <div class="dialog-heading">
+          <div><p class="eyebrow">CUSTOMER</p><h2 id="customerDialogTitle">Add customer</h2></div>
+          <button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button>
+        </div>
+        <label class="form-field">Phone number
+          <input id="customerPhone" type="tel" required maxlength="20" autocomplete="tel" placeholder="+91 98765 43210" />
+        </label>
+        <label class="form-field">Name
+          <input id="customerNameInput" type="text" maxlength="60" autocomplete="name" placeholder="Customer name" />
+        </label>
+        <label class="form-field">Loyalty discount (%)
+          <input id="customerLoyaltyDiscount" type="number" min="0" max="100" step="0.1" value="0" inputmode="decimal" />
+        </label>
+        <label class="customer-update-option"><input id="updateCustomerDetails" type="checkbox" checked /> Update customer details if this phone already exists</label>
+        <p class="form-error" id="customerError" role="alert" hidden></p>
+        <button class="button button-primary dialog-submit" type="submit">Save customer</button>
+      </form>
+    </dialog>
+
+    <dialog id="checkoutDialog" class="app-dialog">
+      <form id="checkoutForm">
+        <div class="dialog-heading">
+          <div><p class="eyebrow">COMPLETE SALE</p><h2>Take payment</h2></div>
+          <button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button>
+        </div>
+        <p class="payment-total">Amount due <strong id="paymentTotal">₹0.00</strong></p>
+        <label class="form-field">Payment method
+          <select id="paymentMethod">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+          </select>
+        </label>
+        <label class="form-field" id="cashReceivedField">Cash received
+          <input id="cashReceived" type="number" min="0" step="0.01" inputmode="decimal" />
+        </label>
+        <div class="change-row" id="changeRow">Change to return <strong id="changeAmount">₹0.00</strong></div>
+        <p class="form-error" id="checkoutError" role="alert" hidden></p>
+        <button class="button button-primary dialog-submit" type="submit">Complete bill</button>
+      </form>
+    </dialog>
+
+    <dialog id="productDialog" class="app-dialog">
+      <form id="productForm">
+        <div class="dialog-heading">
+          <div><p class="eyebrow">MENU ITEM</p><h2 id="productDialogTitle">Add product</h2></div>
+          <button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button>
+        </div>
+        <label class="form-field">Product name
+          <input id="productNameInput" type="text" maxlength="60" required placeholder="e.g. Mango Scoop" />
+        </label>
+        <label class="form-field">Category
+          <input id="productCategoryInput" type="text" maxlength="40" required placeholder="e.g. Ice Cream" />
+        </label>
+        <label class="form-field">Selling price (₹)
+          <input id="productPriceInput" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="0.00" />
+        </label>
+        <p class="form-error" id="productError" role="alert" hidden></p>
+        <button class="button button-primary dialog-submit" type="submit">Save product</button>
+      </form>
+    </dialog>
+
+    <dialog id="menuImportDialog" class="app-dialog menu-import-dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">MENU SETUP</p>
+          <h2>Scan or upload menu</h2>
+          <p class="muted">Photo recognition runs on this device. Review items and prices before importing.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div class="menu-import-actions">
+        <button class="button button-primary" type="button" id="scanMenuButton">Scan menu photo</button>
+        <button class="button button-outline" type="button" id="uploadMenuCsvButton">Upload CSV</button>
+        <button class="text-button" type="button" id="downloadMenuTemplateButton">Download CSV template</button>
+      </div>
+      <input id="menuPhotoInput" type="file" accept="image/*" capture="environment" multiple hidden />
+      <input id="menuCsvInput" type="file" accept=".csv,text/csv" hidden />
+      <p class="menu-import-status" id="menuImportStatus" role="status">Choose a menu photo or a CSV file. Scanned text stays on this device.</p>
+      <p class="form-error" id="menuImportError" role="alert" hidden></p>
+      <div class="menu-import-progress" id="menuImportProgress" hidden>
+        <span id="menuImportProgressText"></span>
+        <progress id="menuImportProgressBar" max="1" value="0"></progress>
+      </div>
+      <section id="menuImportReview" hidden>
+        <div class="menu-review-heading">
+          <h3>Review items</h3>
+          <span id="menuImportSummary"></span>
+        </div>
+        <div class="menu-import-table">
+          <div class="menu-import-row menu-import-row-header" aria-hidden="true">
+            <span>Use</span><span>Item name</span><span>Category</span><span>Price (₹)</span><span>Import action</span>
+          </div>
+          <div id="menuImportRows"></div>
+        </div>
+        <div class="menu-import-review-actions">
+          <button class="button button-outline" type="button" data-close-dialog>Cancel</button>
+          <button class="button button-primary" type="button" id="importMenuProductsButton">Import selected items</button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog id="receiptDialog" class="app-dialog receipt-dialog">
+      <div class="dialog-heading no-print">
+        <div><p class="eyebrow">BILL READY</p><h2>Payment complete</h2></div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div id="receiptContent" class="receipt-content"></div>
+      <div class="receipt-actions no-print">
+        <button class="button button-outline" id="printReceiptButton" type="button">Print bill</button>
+        <button class="button button-primary" type="button" data-close-dialog>Done</button>
+      </div>
+      <p class="print-help no-print">Your device's print dialog will open. Select your receipt printer and paper size there.</p>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  </body>
+</html>
