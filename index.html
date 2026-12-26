@@ -9,9 +9,14 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/jpeg" href="assets/raswanti-logo.jpeg" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="styles.css?v=20261226q" />
     <script src="assets/ocr/tesseract.min.js" defer></script>
-    <script src="app.js?v=20261226q" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+    <script src="app.js?v=20261226s" defer></script>
   </head>
   <body>
     <aside class="sidebar">
@@ -38,7 +43,7 @@
         <button class="sidebar-toggle" type="button" aria-label="Toggle menu">‹</button>
         <h1 id="topbarTitle">Home</h1>
         <div class="header-tools">
-          <span class="local-badge"><span aria-hidden="true"></span> Saved on this device</span>
+          <span class="local-badge"><span aria-hidden="true"></span><span id="syncStatus">Connecting to cloud…</span></span>
         </div>
       </header>
       <div id="notice" class="notice" role="status" hidden></div>
@@ -46,7 +51,7 @@
       <main>
         <section id="homeView" class="view dashboard-view">
           <div class="trial-banner">
-            <div><strong>Local in-house billing</strong><span>Complete billing, items and reports run entirely on this device.</span></div>
+            <div><strong>Shared cloud billing</strong><span>Menu, bills, customers, and orders sync through Supabase.</span></div>
             <button class="button trial-button" type="button" data-view="billing">Start new sale</button>
           </div>
           <div class="metric-grid">

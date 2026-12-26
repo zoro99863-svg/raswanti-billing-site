@@ -1,0 +1,19 @@
+{
+  "name": "Raswanti Billing",
+  "short_name": "Raswanti",
+  "description": "Billing, running orders, KOT, reports, and menu management",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f8fa",
+  "theme_color": "#4775d7",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "assets/raswanti-logo.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

@@ -9,19 +9,93 @@ const STORAGE_KEYS = {
   tables: "raswanti.tables.v1",
 };
 
+const SUPABASE_URL = "https://fjwgwukajcdegtrryoyx.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_j6BEt2_LzrKCJl7L4w0m4w_w86xs61Y";
+const raswantiSupabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const CSV_RESET_KEY = "raswanti.csv-reset.v1";
+const CSV_RESET_VERSION = "2026-12-26-menu-v1";
+
 const starterProducts = [
-  { id: "ice-cream-scoop", name: "Vanilla Scoop", category: "Ice Cream", price: 40 },
-  { id: "ice-cream-chocolate", name: "Chocolate Scoop", category: "Ice Cream", price: 50 },
-  { id: "ice-cream-mango", name: "Mango Scoop", category: "Ice Cream", price: 50 },
-  { id: "ice-cream-sundae", name: "Chocolate Sundae", category: "Ice Cream", price: 90 },
-  { id: "ice-cream-family", name: "Family Pack", category: "Ice Cream", price: 240 },
-  { id: "fast-food-burger", name: "Veg Burger", category: "Fast Food", price: 80 },
-  { id: "fast-food-sandwich", name: "Grilled Sandwich", category: "Fast Food", price: 90 },
-  { id: "fast-food-fries", name: "French Fries", category: "Fast Food", price: 70 },
-  { id: "fast-food-pizza", name: "Cheese Pizza", category: "Fast Food", price: 150 },
-  { id: "beverage-cold-coffee", name: "Cold Coffee", category: "Beverages", price: 80 },
-  { id: "beverage-lemon-soda", name: "Lemon Soda", category: "Beverages", price: 40 },
-  { id: "beverage-water", name: "Water Bottle", category: "Beverages", price: 20 },
+  { id: "menu-double-cheese", name: "Double Cheese", category: "Pizza", price: 150 },
+  { id: "menu-veggies-cheese", name: "Veggies Cheese", category: "Pizza", price: 130 },
+  { id: "menu-veggies-cheese-corn", name: "Veggies Cheese Corn", category: "Pizza", price: 160 },
+  { id: "menu-classic-pizza", name: "Classic Pizza", category: "Pizza", price: 100 },
+  { id: "menu-margherita-cheese", name: "Margherita Cheese", category: "Pizza", price: 120 },
+  { id: "menu-corn-pizza", name: "Corn Pizza", category: "Pizza", price: 130 },
+  { id: "menu-jain-pizza", name: "Jain Pizza", category: "Pizza", price: 140 },
+  { id: "menu-paneer-tandoori-pizza", name: "Paneer Tandoori Pizza", category: "Pizza", price: 180 },
+  { id: "menu-farm-house-pizza", name: "Farm House Pizza", category: "Pizza", price: 200 },
+  { id: "menu-paneer-spicy-supreme", name: "Paneer Spicy Supreme", category: "Pizza", price: 240 },
+  { id: "menu-veggies-paradise", name: "Veggies Paradise", category: "Pizza", price: 230 },
+  { id: "menu-town-special-pizza", name: "Town Special Pizza", category: "Pizza", price: 270 },
+  { id: "menu-aalu-tikki-burger", name: "Aalu Tikki Burger", category: "Burger", price: 40 },
+  { id: "menu-veggie-tikki-burger", name: "Veggie Tikki Burger", category: "Burger", price: 50 },
+  { id: "menu-aloo-tikki-cheese-burger", name: "Aloo Tikki Cheese Burger", category: "Burger", price: 60 },
+  { id: "menu-veggies-cheese-burger", name: "Veggies Cheese Burger", category: "Burger", price: 70 },
+  { id: "menu-cheese-corn-burger", name: "Cheese Corn Burger", category: "Burger", price: 80 },
+  { id: "menu-double-cheese-burger", name: "Double Cheese Burger", category: "Burger", price: 80 },
+  { id: "menu-spicy-chilli-cheese-burger", name: "Spicy Chilli Cheese Burger", category: "Burger", price: 80 },
+  { id: "menu-paneer-n-corn-burger", name: "Paneer N Corn Burger", category: "Burger", price: 100 },
+  { id: "menu-paneer-tikka-burger", name: "Paneer Tikka Burger", category: "Burger", price: 90 },
+  { id: "menu-double-tikki-burger", name: "Double Tikki Burger", category: "Burger", price: 100 },
+  { id: "menu-peri-peri-fries", name: "Peri Peri Fries", category: "French Fries", price: 80 },
+  { id: "menu-cheese-fries", name: "Cheese Fries", category: "French Fries", price: 100 },
+  { id: "menu-classic-french-fries", name: "Classic French Fries", category: "French Fries", price: 70 },
+  { id: "menu-masala-fries", name: "Masala Fries", category: "French Fries", price: 80 },
+  { id: "menu-strong-coffee", name: "Strong Coffee", category: "Cold Coffee", price: 80 },
+  { id: "menu-classic-coffee", name: "Classic Coffee", category: "Cold Coffee", price: 70 },
+  { id: "menu-mocha-cold-coffee", name: "Mocha Cold Coffee", category: "Cold Coffee", price: 100 },
+  { id: "menu-coffee-with-ice-cream", name: "Coffee with Ice Cream", category: "Cold Coffee", price: 100 },
+  { id: "menu-cheese-garlic-bread", name: "Cheese Garlic Bread", category: "Garlic Bread", price: 70 },
+  { id: "menu-cheese-n-corn-garlic-bread", name: "Cheese n Corn Garlic Bread", category: "Garlic Bread", price: 80 },
+  { id: "menu-chilli-spicy-garlic-bread", name: "Chilli Spicy Garlic Bread", category: "Garlic Bread", price: 90 },
+  { id: "menu-exotic-garlic-bread", name: "Exotic Garlic Bread", category: "Garlic Bread", price: 100 },
+  { id: "menu-classic-maggi", name: "Classic Maggi", category: "Maggi", price: 40 },
+  { id: "menu-double-masala-maggi", name: "Double Masala Maggi", category: "Maggi", price: 50 },
+  { id: "menu-veggies-maggi", name: "Veggies Maggi", category: "Maggi", price: 60 },
+  { id: "menu-hot-spicy-maggi", name: "Hot & Spicy Maggi", category: "Maggi", price: 60 },
+  { id: "menu-cheese-maggi", name: "Cheese Maggi", category: "Maggi", price: 70 },
+  { id: "menu-spicy-cheese-maggi", name: "Spicy Cheese Maggi", category: "Maggi", price: 90 },
+  { id: "menu-cheese-n-corn-maggi", name: "Cheese n Corn Maggi", category: "Maggi", price: 90 },
+  { id: "menu-butter-masala-corn", name: "Butter Masala Corn", category: "Corn & Paneer", price: 50 },
+  { id: "menu-chaat-masala-corn", name: "Chaat Masala Corn", category: "Corn & Paneer", price: 70 },
+  { id: "menu-peri-peri-corn", name: "Peri Peri Corn", category: "Corn & Paneer", price: 60 },
+  { id: "menu-paneer-corn-chaat", name: "Paneer Corn Chaat", category: "Corn & Paneer", price: 100 },
+  { id: "menu-paneer-chilli", name: "Paneer Chilli (Dry/Gravy)", category: "Corn & Paneer", price: 150 },
+  { id: "menu-veggies-classic-sandwich", name: "Veggies Classic Sandwich", category: "Grilled Sandwich", price: 60 },
+  { id: "menu-cheese-veggies-sandwich", name: "Cheese Veggies Sandwich", category: "Grilled Sandwich", price: 70 },
+  { id: "menu-cheese-corn-sandwich", name: "Cheese Corn Sandwich", category: "Grilled Sandwich", price: 80 },
+  { id: "menu-spicy-chilli-cheese-sandwich", name: "Spicy Chilli Cheese Sandwich", category: "Grilled Sandwich", price: 80 },
+  { id: "menu-bombay-masala-sandwich", name: "Bombay Masala Sandwich", category: "Grilled Sandwich", price: 90 },
+  { id: "menu-paneer-tikki-sandwich", name: "Paneer Tikki Sandwich", category: "Grilled Sandwich", price: 90 },
+  { id: "menu-paneer-corn-sandwich", name: "Paneer & Corn Sandwich Sandwich", category: "Grilled Sandwich", price: 110 },
+  { id: "menu-pizza-style-sandwich", name: "Pizza Style Sandwich", category: "Grilled Sandwich", price: 120 },
+  { id: "menu-special-sandwich", name: "Special Sandwich", category: "Grilled Sandwich", price: 150 },
+  { id: "menu-chilli-garlic-poppers", name: "Chilli garlic poppers", category: "Nuggets", price: 70 },
+  { id: "menu-sabudana-vada", name: "Sabudana Vada", category: "Nuggets", price: 60 },
+  { id: "menu-potato-cheese-shots", name: "Potato Cheese Shots", category: "Nuggets", price: 90 },
+  { id: "menu-cheese-cigar-roll", name: "Cheese Cigar Roll", category: "Nuggets", price: 90 },
+  { id: "menu-hara-bhara-kebab", name: "Hara Bhara Kebab", category: "Nuggets", price: 70 },
+  { id: "menu-dabeli", name: "Dabeli", category: "Dabeli", price: 40 },
+  { id: "menu-cheese-dabeli", name: "Cheese Dabeli", category: "Dabeli", price: 60 },
+  { id: "menu-spicy-schezwan-dabeli", name: "Spicy Schezwan Dabeli", category: "Dabeli", price: 50 },
+  { id: "menu-cheese-garlic-dabeli", name: "Cheese Garlic Dabeli", category: "Dabeli", price: 70 },
+  { id: "menu-vanilla-shake", name: "Vanilla Shake", category: "Shakes", price: 60 },
+  { id: "menu-banana-shake", name: "Banana Shake", category: "Shakes", price: 70 },
+  { id: "menu-chocolate-shake", name: "Chocolate Shake", category: "Shakes", price: 80 },
+  { id: "menu-oreo-shake", name: "Oreo Shake", category: "Shakes", price: 80 },
+  { id: "menu-kitkat-shake", name: "Kitkat Shake", category: "Shakes", price: 80 },
+  { id: "menu-bourbon-shake", "name": "Bourbon Shake", category: "Shakes", price: 80 },
+  { id: "menu-strawberry-shake", name: "Strawberry Shake", category: "Shakes", price: 80 },
+  { id: "menu-hot-coffee", name: "Hot Coffee", category: "Hot Beverages", price: 20 },
+  { id: "menu-black-coffee", name: "Black Coffee", category: "Hot Beverages", price: 20 },
+  { id: "menu-hot-chocolate", name: "Hot Chocolate", category: "Hot Beverages", price: 50 },
+  { id: "menu-vada-pav", name: "Vada Pav", category: "Bombay Vada Pav", price: 40 },
+  { id: "menu-spicy-vada-pav", name: "Spicy Vada Pav", category: "Bombay Vada Pav", price: 45 },
+  { id: "menu-cheese-vada-pav", name: "Cheese Vada Pav", category: "Bombay Vada Pav", price: 50 },
+  { id: "menu-the-burger-combo", name: "The Burger Combo", category: "Combos", price: 150 },
+  { id: "menu-the-sandwich-combo", name: "The Sandwich Combo", category: "Combos", price: 200 },
+  { id: "menu-the-pizza-combo", name: "The Pizza Combo", category: "Combos", price: 250 },
 ];
 
 const categoryIcons = {
@@ -195,6 +269,11 @@ function showNotice(message) {
   elements.notice.hidden = false;
 }
 
+function setSyncStatus(message) {
+  const status = $("#syncStatus");
+  if (status) status.textContent = message;
+}
+
 function save(key, value) {
   if (storageReadFailed) {
     showNotice("Saving is paused because existing browser data could not be read. Export or recover that data before continuing.");
@@ -202,6 +281,7 @@ function save(key, value) {
   }
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    saveRemote(key, value);
     return true;
   } catch (error) {
     showNotice("Could not save. Your browser storage may be full or disabled. Export a backup and try again.");
@@ -219,6 +299,7 @@ function saveBatch(entries) {
   try {
     originalValues = entries.map(({ key }) => localStorage.getItem(key));
     for (const entry of entries) localStorage.setItem(entry.key, JSON.stringify(entry.value));
+    void saveToSupabase(entries);
     return true;
   } catch (error) {
     for (let index = Math.min(entries.length, originalValues.length) - 1; index >= 0; index -= 1) {
@@ -234,6 +315,104 @@ function saveBatch(entries) {
     showNotice("Could not save this update. Existing data was restored where possible; export a backup and check browser storage.");
     console.error("Could not save billing data together:", error);
     return false;
+  }
+}
+
+async function saveToSupabase(entries) {
+  if (!raswantiSupabase) {
+    setSyncStatus("Saved on this device");
+    return;
+  }
+  try {
+    const rows = entries.map(({ key, value }) => ({
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    }));
+    const { error } = await raswantiSupabase.from("raswanti_app_state").upsert(rows, { onConflict: "key" });
+    if (error) throw error;
+    setSyncStatus("Cloud sync active");
+  } catch (error) {
+    setSyncStatus("Cloud sync unavailable");
+    console.error("Could not sync billing data to Supabase:", error);
+    showNotice("Saved on this device, but cloud sync failed. Check the internet connection and Supabase setup.");
+  }
+}
+
+function saveRemote(key, value) {
+  void saveToSupabase([{ key, value }]);
+}
+
+const remoteStateKeys = [
+  STORAGE_KEYS.products,
+  STORAGE_KEYS.bills,
+  STORAGE_KEYS.customers,
+  STORAGE_KEYS.taxRate,
+  STORAGE_KEYS.runningOrders,
+  STORAGE_KEYS.tables,
+];
+
+async function syncSupabaseToApp() {
+  if (!raswantiSupabase) {
+    setSyncStatus("Saved on this device");
+    showNotice("Supabase client could not load. Data will remain available in browser storage.");
+    return;
+  }
+  try {
+    const { data, error } = await raswantiSupabase
+      .from("raswanti_app_state")
+      .select("key,value")
+      .in("key", remoteStateKeys);
+    if (error) throw error;
+    setSyncStatus("Cloud sync active");
+
+    const { data: resetData, error: resetError } = await raswantiSupabase
+      .from("raswanti_app_state")
+      .select("value")
+      .eq("key", CSV_RESET_KEY)
+      .maybeSingle();
+    if (resetError) throw resetError;
+
+    if (!resetData || resetData.value !== CSV_RESET_VERSION) {
+      const resetEntries = [
+        { key: STORAGE_KEYS.products, value: starterProducts },
+        { key: STORAGE_KEYS.bills, value: [] },
+        { key: STORAGE_KEYS.customers, value: [] },
+        { key: STORAGE_KEYS.taxRate, value: 0 },
+        { key: STORAGE_KEYS.runningOrders, value: [] },
+        { key: STORAGE_KEYS.tables, value: [1] },
+        { key: CSV_RESET_KEY, value: CSV_RESET_VERSION },
+      ];
+      await saveToSupabase(resetEntries);
+      for (const entry of resetEntries) {
+        localStorage.setItem(entry.key, typeof entry.value === "string" ? JSON.stringify(entry.value) : JSON.stringify(entry.value));
+      }
+      products = starterProducts.map((entry) => ({ ...entry }));
+      bills = [];
+      customers = [];
+      runningOrders = [];
+      tableNumbers = [1];
+      taxRate = 0;
+      return;
+    }
+
+    const remote = new Map(data.map((row) => [row.key, row.value]));
+    for (const key of remoteStateKeys) {
+      if (!remote.has(key)) continue;
+      const value = remote.get(key);
+      localStorage.setItem(key, typeof value === "string" ? JSON.stringify(value) : JSON.stringify(value));
+    }
+
+    products = readCollection(STORAGE_KEYS.products, starterProducts);
+    bills = readCollection(STORAGE_KEYS.bills, []);
+    customers = readCollection(STORAGE_KEYS.customers, []);
+    runningOrders = readCollection(STORAGE_KEYS.runningOrders, []);
+    tableNumbers = readTableNumbers();
+    taxRate = readTaxRate();
+  } catch (error) {
+    setSyncStatus("Cloud sync unavailable");
+    console.error("Could not load billing data from Supabase:", error);
+    showNotice("Using browser data because cloud sync could not connect. Complete Supabase setup, then refresh.");
   }
 }
 
@@ -1290,7 +1469,11 @@ function receiptMarkup(bill) {
       <div class="receipt-line receipt-grand"><span>Total</span><span>${money(bill.total)}</span></div>
       <div class="receipt-line"><span>Paid by</span><span>${escapeHtml(bill.paymentMethod)}</span></div>
     </div>
-    <div class="receipt-thanks">Have a sweet day!</div>`;
+    <div class="receipt-thanks">Have a sweet day!</div>
+    <div class="receipt-payment">
+      <span>Scan to Pay</span>
+      <img src="assets/QR.jpg" alt="Raswanti Paytm QR code" />
+    </div>`;
 }
 
 function showBill(bill) {
@@ -2042,4 +2225,28 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-initialize();
+async function startApp() {
+  await syncSupabaseToApp();
+  initialize();
+  if (!raswantiSupabase) return;
+  raswantiSupabase
+    .channel("raswanti-app-state")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "raswanti_app_state" },
+      () => {
+        void syncSupabaseToApp().then(() => renderAll());
+      },
+    )
+    .subscribe();
+}
+
+void startApp();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((error) => {
+      console.error("Could not register offline service worker:", error);
+    });
+  });
+}

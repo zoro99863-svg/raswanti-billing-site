@@ -1,0 +1,81 @@
+﻿item,price,category
+Double Cheese,150,Pizza
+Veggies Cheese,130,Pizza
+Veggies Cheese Corn,160,Pizza
+Classic Pizza,100,Pizza
+Margherita Cheese,120,Pizza
+Corn Pizza,130,Pizza
+Jain Pizza,140,Pizza
+Paneer Tandoori Pizza,180,Pizza
+Farm House Pizza,200,Pizza
+Paneer Spicy Supreme,240,Pizza
+Veggies Paradise,230,Pizza
+Town Special Pizza,270,Pizza
+Aalu Tikki Burger,40,Burger
+Veggie Tikki Burger,50,Burger
+Aloo Tikki Cheese Burger,60,Burger
+Veggies Cheese Burger,70,Burger
+Cheese Corn Burger,80,Burger
+Double Cheese Burger,80,Burger
+Spicy Chilli Cheese Burger,80,Burger
+Paneer N Corn Burger,100,Burger
+Paneer Tikka Burger,90,Burger
+Double Tikki Burger,100,Burger
+Peri Peri Fries,80,French Fries
+Cheese Fries,100,French Fries
+Classic French Fries,70,French Fries
+Masala Fries,80,French Fries
+Strong Coffee,80,Cold Coffee
+Classic Coffee,70,Cold Coffee
+Mocha Cold Coffee,100,Cold Coffee
+Coffee with Ice Cream,100,Cold Coffee
+Cheese Garlic Bread,70,Garlic Bread
+Cheese n Corn Garlic Bread,80,Garlic Bread
+Chilli Spicy Garlic Bread,90,Garlic Bread
+Exotic Garlic Bread,100,Garlic Bread
+Classic Maggi,40,Maggi
+Double Masala Maggi,50,Maggi
+Veggies Maggi,60,Maggi
+Hot & Spicy Maggi,60,Maggi
+Cheese Maggi,70,Maggi
+Spicy Cheese Maggi,90,Maggi
+Cheese n Corn Maggi,90,Maggi
+Butter Masala Corn,50,Corn & Paneer
+Chaat Masala Corn,70,Corn & Paneer
+Peri Peri Corn,60,Corn & Paneer
+Paneer Corn Chaat,100,Corn & Paneer
+Paneer Chilli (Dry/Gravy),150,Corn & Paneer
+Veggies Classic Sandwich,60,Grilled Sandwich
+Cheese Veggies Sandwich,70,Grilled Sandwich
+Cheese Corn Sandwich,80,Grilled Sandwich
+Spicy Chilli Cheese Sandwich,80,Grilled Sandwich
+Bombay Masala Sandwich,90,Grilled Sandwich
+Paneer Tikki Sandwich,90,Grilled Sandwich
+Paneer & Corn Sandwich Sandwich,110,Grilled Sandwich
+Pizza Style Sandwich,120,Grilled Sandwich
+Special Sandwich,150,Grilled Sandwich
+Chilli garlic poppers,70,Nuggets
+Sabudana Vada,60,Nuggets
+Potato Cheese Shots,90,Nuggets
+Cheese Cigar Roll,90,Nuggets
+Hara Bhara Kebab,70,Nuggets
+Dabeli,40,Dabeli
+Cheese Dabeli,60,Dabeli
+Spicy Schezwan Dabeli,50,Dabeli
+Cheese Garlic Dabeli,70,Dabeli
+Vanilla Shake,60,Shakes
+Banana Shake,70,Shakes
+Chocolate Shake,80,Shakes
+Oreo Shake,80,Shakes
+Kitkat Shake,80,Shakes
+Bourbon Shake,80,Shakes
+Strawberry Shake,80,Shakes
+Hot Coffee,20,Hot Beverages
+Black Coffee,20,Hot Beverages
+Hot Chocolate,50,Hot Beverages
+Vada Pav,40,Bombay Vada Pav
+Spicy Vada Pav,45,Bombay Vada Pav
+Cheese Vada Pav,50,Bombay Vada Pav
+The Burger Combo,150,Combos
+The Sandwich Combo,200,Combos
+The Pizza Combo,250,Combos

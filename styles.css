@@ -344,6 +344,9 @@ td strong { color: var(--ink); }
 .receipt-line span:last-child { text-align: right; }
 .receipt-grand { font-size: 14px; font-weight: 800; }
 .receipt-thanks { padding-top: 12px; color: #70798a; text-align: center; }
+.receipt-payment { display: grid; justify-items: center; padding-top: 10px; text-align: center; }
+.receipt-payment span { margin-bottom: 6px; font-size: 10px; font-weight: 800; }
+.receipt-payment img { width: 150px; max-width: 70%; height: auto; }
 .receipt-actions { display: flex; gap: 10px; margin-top: 18px; }
 .receipt-actions .button { flex: 1; }
 .print-help { margin: 11px 0 0; color: #929aaa; font-size: 10px; text-align: center; }
