@@ -13,10 +13,11 @@
     <link rel="icon" type="image/jpeg" href="assets/raswanti-logo.jpeg" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="stylesheet" href="styles.css?v=20261226q" />
+    <link rel="stylesheet" href="styles.css?v=20261231printer1" />
     <script src="assets/ocr/tesseract.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-    <script src="app.js?v=20261226s" defer></script>
+    <script src="thermal-print.js?v=20261231printer1" defer></script>
+    <script src="app.js?v=20261231printer1" defer></script>
   </head>
   <body>
     <aside class="sidebar">
@@ -213,6 +214,21 @@
           <section class="settings-card"><span class="settings-icon">▦</span><div><strong>Product menu</strong><p>Add, edit or remove items sold at the counter.</p></div><button class="button button-outline" type="button" data-view="products">Manage items</button></section>
           <section class="settings-card"><span class="settings-icon">⇩</span><div><strong>Export backup</strong><p>Download products and completed bills as JSON.</p></div><button class="button button-outline" id="backupButton" type="button">Export backup</button></section>
           <section class="settings-card"><span class="settings-icon">₹</span><div><strong>GST settings</strong><p>Set a default GST rate for every new bill.</p></div><label class="settings-rate"><input id="moreTaxRate" type="number" min="0" max="28" step="0.1" value="0" />%</label></section>
+          <section class="settings-card printer-settings-card">
+            <span class="settings-icon" aria-hidden="true">▤</span>
+            <div><strong>Bluetooth receipt printer</strong><p>Pair the printer in Android settings, then select it here. Selected printers receive bills and kitchen tickets directly without a print dialog.</p></div>
+            <label class="printer-setting"><span>Paper width</span><select id="printerPaperWidth" disabled><option value="58">58 mm (2 inch)</option><option value="80">80 mm</option></select></label>
+            <label class="printer-setting"><span>Print darkness</span><select id="printerDensity" disabled><option value="150">Light</option><option value="180" selected>Normal</option><option value="205">Dark</option></select></label>
+            <div class="printer-settings-actions">
+              <button class="button button-outline" id="refreshPrintersButton" type="button" disabled>Find paired printers</button>
+              <button class="button button-outline" id="scanBlePrintersButton" type="button" disabled>Scan nearby BLE</button>
+              <select id="printerDeviceSelect" aria-label="Available Bluetooth printers" disabled><option value="">No printer selected</option></select>
+              <button class="button button-primary" id="savePrinterButton" type="button" disabled>Use this printer</button>
+              <button class="button button-outline" id="testPrinterButton" type="button" disabled>Print test</button>
+              <button class="button button-outline" id="removePrinterButton" type="button" hidden>Remove printer</button>
+            </div>
+            <p class="printer-status" id="printerStatus" role="status" aria-live="polite">Printer setup is available in the Android app. The PeriPeri 2-inch printer must support Bluetooth SPP or compatible BLE and ESC/POS; verify with the test print after pairing.</p>
+          </section>
         </div>
       </section>
     </main>
@@ -408,7 +424,7 @@
         <button class="button button-outline" id="printReceiptButton" type="button">Print bill</button>
         <button class="button button-primary" type="button" data-close-dialog>Done</button>
       </div>
-      <p class="print-help no-print">Your device's print dialog will open. Select your receipt printer and paper size there.</p>
+      <p class="print-help no-print">A configured Android printer prints directly. Otherwise your device's print dialog opens.</p>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

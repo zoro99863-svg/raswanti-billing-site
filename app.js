@@ -14,6 +14,8 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_j6BEt2_LzrKCJl7L4w0m4w_w86xs61Y
 const raswantiSupabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const CSV_RESET_KEY = "raswanti.csv-reset.v1";
 const CSV_RESET_VERSION = "2026-12-26-menu-v1";
+const PRINTER_SETTINGS_KEY = "raswanti.printerSettings.v1";
+const DEFAULT_PRINTER_SETTINGS = { paperWidth: 58, density: 180, name: "", address: "", transport: "bluetooth" };
 
 const starterProducts = [
   { id: "menu-double-cheese", name: "Double Cheese", category: "Pizza", price: 150 },
@@ -207,8 +209,51 @@ let activeOrderMode = "dine-in";
 let activeOrderTable = "";
 let activeOrderKOT = { kotNumber: 0, kotSentItems: [], kotHistory: [] };
 let pendingKOT = null;
+let printerSettingsLoadError = null;
+let printerSettings = readPrinterSettings();
+let availablePrinters = [];
+let activeReceiptBill = null;
+let isPrintingKOT = false;
+let isPrintingReceipt = false;
 let menuImportItems = [];
 let activeCustomerLoyaltyPercent = 0;
+
+function readPrinterSettings() {
+  try {
+    const saved = localStorage.getItem(PRINTER_SETTINGS_KEY);
+    if (saved === null) return { ...DEFAULT_PRINTER_SETTINGS };
+    const parsed = JSON.parse(saved);
+    if (!parsed || typeof parsed !== "object" || ![58, 80].includes(Number(parsed.paperWidth)) ||
+        ![150, 180, 205].includes(Number(parsed.density)) ||
+        typeof parsed.name !== "string" || typeof parsed.address !== "string" ||
+        !["bluetooth", "ble"].includes(parsed.transport)) {
+      throw new Error("Saved printer settings have an invalid format.");
+    }
+    return {
+      paperWidth: Number(parsed.paperWidth),
+      density: Number(parsed.density),
+      name: parsed.name,
+      address: parsed.address,
+      transport: parsed.transport,
+    };
+  } catch (error) {
+    printerSettingsLoadError = error;
+    console.error("Could not read saved printer settings.", error);
+    return { ...DEFAULT_PRINTER_SETTINGS };
+  }
+}
+
+function savePrinterSettings() {
+  try {
+    localStorage.setItem(PRINTER_SETTINGS_KEY, JSON.stringify(printerSettings));
+    printerSettingsLoadError = null;
+    return true;
+  } catch (error) {
+    console.error("Could not save printer settings.", error);
+    setPrinterStatus("Printer settings could not be saved on this device. Check local storage access and try again.", true);
+    return false;
+  }
+}
 
 function readCollection(key, fallback) {
   try {
@@ -1364,7 +1409,10 @@ function switchOrderMode(mode) {
 }
 
 function openRunningOrderDialog(order) {
-  activeOrderMode = order && order.mode ? order.mode : "dine-in";
+  const defaultMode = ["dine-in", "takeaway", "delivery"].includes(activeRunningFilter)
+    ? activeRunningFilter
+    : "dine-in";
+  activeOrderMode = order ? order.mode || "dine-in" : defaultMode;
   const selectedTable = activeOrderMode === "dine-in" ? (order ? order.table || "" : tableNumbers[0] || "") : "";
   if (activeOrderMode === "dine-in" && selectedTable) loadTableOrder(selectedTable);
   else if (order) {
@@ -1481,6 +1529,7 @@ function showBill(bill) {
     notify("That bill could not be found.");
     return;
   }
+  activeReceiptBill = bill;
   elements.receiptContent.innerHTML = receiptMarkup(bill);
   elements.receiptDialog.showModal();
 }
@@ -1651,28 +1700,38 @@ function openKOTPreview() {
   elements.kotDialog.showModal();
 }
 
-function printPendingKOT() {
+async function printPendingKOT() {
+  if (isPrintingKOT) return;
   if (!pendingKOT) {
     notify("Prepare the kitchen ticket again before printing.");
     return;
   }
-  const { order, number, createdAt, changes, nextSentItems, reprint } = pendingKOT;
-  if (reprint) {
+  isPrintingKOT = true;
+  $("#printKotButton").disabled = true;
+  try {
+    const ticket = pendingKOT;
+    if (!ticket.reprint) {
+      const savedOrder = {
+        ...ticket.order,
+        kotNumber: ticket.number,
+        kotSentItems: ticket.nextSentItems,
+        kotHistory: [...(ticket.order.kotHistory || []), { number: ticket.number, createdAt: ticket.createdAt, items: ticket.changes }].slice(-50),
+      };
+      if (!persistOrderSnapshot(savedOrder)) return;
+      pendingKOT = { ...ticket, reprint: true, nextSentItems: null };
+    }
+    const printed = await printKotTicket(ticket);
+    if (!printed) {
+      pendingKOT = { ...ticket, reprint: true, nextSentItems: null };
+      $("#printKotButton").textContent = "Retry KOT";
+      return;
+    }
     pendingKOT = null;
-    window.print();
     elements.kotDialog.close();
-    return;
+  } finally {
+    isPrintingKOT = false;
+    $("#printKotButton").disabled = false;
   }
-  const savedOrder = {
-    ...order,
-    kotNumber: number,
-    kotSentItems: nextSentItems,
-    kotHistory: [...(order.kotHistory || []), { number, createdAt, items: changes }].slice(-50),
-  };
-  if (!persistOrderSnapshot(savedOrder)) return;
-  pendingKOT = null;
-  window.print();
-  elements.kotDialog.close();
 }
 
 function makeRunningOrder() {
@@ -1784,7 +1843,265 @@ function completeRunningOrder(orderId, printReceipt) {
   setView("bills");
   editingRunningOrderId = "";
   showBill(bill);
-  if (printReceipt) setTimeout(() => window.print(), 100);
+  if (printReceipt) setTimeout(() => printBill(bill), 100);
+}
+
+function getThermalPrinter() {
+  return window.RaswantiThermalPrinter && window.RaswantiThermalPrinter.ThermalPrinter;
+}
+
+function hasConfiguredDirectPrinter() {
+  return Boolean(printerSettings.address && getThermalPrinter() && window.RaswantiThermalPrint);
+}
+
+function setPrinterStatus(message, isError = false) {
+  const status = $("#printerStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("is-error", isError);
+}
+
+function renderPrinterSettings(preserveStatus = false) {
+  const plugin = getThermalPrinter();
+  const paperWidth = $("#printerPaperWidth");
+  const density = $("#printerDensity");
+  const deviceSelect = $("#printerDeviceSelect");
+  if (!paperWidth || !density || !deviceSelect) return;
+  paperWidth.value = String(printerSettings.paperWidth);
+  density.value = String(printerSettings.density);
+  deviceSelect.replaceChildren(new Option("Choose a printer", ""));
+  availablePrinters.forEach((device, index) => {
+    const transport = device.transport === "ble" || device.kind === "le" ? "ble" : "bluetooth";
+    const type = transport === "ble" ? "BLE" : "Bluetooth SPP";
+    deviceSelect.add(new Option(`${device.name || "Unnamed printer"} (${type})`, String(index)));
+  });
+  deviceSelect.disabled = !plugin || availablePrinters.length === 0;
+  $("#refreshPrintersButton").disabled = !plugin;
+  $("#scanBlePrintersButton").disabled = !plugin;
+  $("#savePrinterButton").disabled = !plugin || availablePrinters.length === 0 || !deviceSelect.value;
+  $("#testPrinterButton").disabled = !plugin || !printerSettings.address;
+  $("#removePrinterButton").hidden = !printerSettings.address;
+  paperWidth.disabled = !plugin;
+  density.disabled = !plugin;
+
+  if (!preserveStatus) {
+    if (printerSettingsLoadError) {
+      setPrinterStatus("Saved printer settings could not be read. Choose a printer again and save its settings.", true);
+    } else if (!plugin) {
+      setPrinterStatus("Direct Bluetooth printing is available in the Android app. This browser uses its normal print dialog.");
+    } else if (printerSettings.address) {
+      const type = printerSettings.transport === "ble" ? "BLE" : "Bluetooth SPP";
+      setPrinterStatus(`Selected: ${printerSettings.name} (${type}). Power on the printer before printing. Run a test print to check compatibility.`);
+    } else {
+      setPrinterStatus("Pair the printer in Android Bluetooth settings, then find it here. BLE-only printers can be found with Scan nearby BLE.");
+    }
+  }
+}
+
+function persistPrinterSettings() {
+  if (!savePrinterSettings()) return false;
+  renderPrinterSettings();
+  return true;
+}
+
+function printerErrorMessage(error, action) {
+  const code = error && error.code;
+  if (code === "permission_denied") return "Bluetooth permission was denied. Allow Nearby devices in Android app permissions, then try again.";
+  if (code === "not_found") return "Printer not found. Check that it is powered on and paired, then select it again.";
+  if (code === "connect_failed") return "Could not connect to the printer. Check its power, Bluetooth pairing, and supported print mode.";
+  if (code === "write_failed") return "The printer connection dropped while sending the ticket. Check paper and Bluetooth, then retry.";
+  if (code === "unavailable") return "Bluetooth printing is unavailable on this device.";
+  return `${action} failed: ${error && error.message ? error.message : "Unknown printer error."}`;
+}
+
+async function listPairedPrinters() {
+  const plugin = getThermalPrinter();
+  if (!plugin) return;
+  $("#refreshPrintersButton").disabled = true;
+  setPrinterStatus("Looking for paired Bluetooth printers…");
+  try {
+    const result = await plugin.list({ transport: "bluetooth" });
+    availablePrinters = result.devices || [];
+    renderPrinterSettings(true);
+    setPrinterStatus(availablePrinters.length
+      ? `Found ${availablePrinters.length} paired printer${availablePrinters.length === 1 ? "" : "s"}. Choose one, then tap Use this printer.`
+      : "No paired Bluetooth printers found. Pair the printer in Android Bluetooth settings, then try again.");
+  } catch (error) {
+    console.error("Could not list paired Bluetooth printers.", error);
+    setPrinterStatus(printerErrorMessage(error, "Finding printers"), true);
+  } finally {
+    $("#refreshPrintersButton").disabled = false;
+    renderPrinterSettings(true);
+  }
+}
+
+async function scanBlePrinters() {
+  const plugin = getThermalPrinter();
+  if (!plugin) return;
+  $("#scanBlePrintersButton").disabled = true;
+  setPrinterStatus("Scanning for nearby BLE printers (up to 10 seconds)…");
+  try {
+    const result = await plugin.scan({ transport: "ble", timeoutMs: 10000 });
+    availablePrinters = (result.devices || []).map((device) => ({ ...device, transport: "ble" }));
+    renderPrinterSettings(true);
+    setPrinterStatus(availablePrinters.length
+      ? `Found ${availablePrinters.length} BLE printer${availablePrinters.length === 1 ? "" : "s"}. Choose one, then tap Use this printer.`
+      : "No named BLE printers found. If the printer supports Bluetooth SPP, pair it in Android settings and use Find paired printers.");
+  } catch (error) {
+    console.error("Could not scan for BLE printers.", error);
+    setPrinterStatus(printerErrorMessage(error, "BLE scan"), true);
+  } finally {
+    $("#scanBlePrintersButton").disabled = false;
+    renderPrinterSettings(true);
+  }
+}
+
+async function useSelectedPrinter() {
+  const index = Number($("#printerDeviceSelect").value);
+  const device = availablePrinters[index];
+  if (!Number.isInteger(index) || !device || !device.address) {
+    setPrinterStatus("Choose an available printer first.", true);
+    return;
+  }
+  const transport = device.transport === "ble" || device.kind === "le" ? "ble" : "bluetooth";
+  const target = { transport, address: device.address };
+  $("#savePrinterButton").disabled = true;
+  const previousSettings = printerSettings;
+  try {
+    const permission = await getThermalPrinter().requestPermission(target);
+    if (permission && permission.granted === false) {
+      setPrinterStatus("Bluetooth permission was not granted. Allow it in Android settings and select the printer again.", true);
+      return;
+    }
+    printerSettings = {
+      ...printerSettings,
+      name: device.name || "Bluetooth printer",
+      address: device.address,
+      transport,
+    };
+    if (persistPrinterSettings()) {
+      setPrinterStatus(`Selected ${printerSettings.name}. Bill and KOT printing will now send directly to this printer.`);
+    } else {
+      printerSettings = previousSettings;
+      renderPrinterSettings(true);
+    }
+  } catch (error) {
+    console.error("Could not set the selected Bluetooth printer.", error);
+    setPrinterStatus(printerErrorMessage(error, "Selecting printer"), true);
+  } finally {
+    renderPrinterSettings(true);
+  }
+}
+
+async function sendTicketToPrinter(canvas, description) {
+  try {
+    await window.RaswantiThermalPrint.printCanvas(canvas, printerSettings, printerSettings);
+    notify(`${description} sent to ${printerSettings.name}.`);
+    return true;
+  } catch (error) {
+    console.error(`Could not print ${description.toLowerCase()}.`, error);
+    notify(printerErrorMessage(error, `Printing ${description.toLowerCase()}`));
+    return false;
+  }
+}
+
+function printUsingSystemDialog() {
+  if (printerSettings.address && !getThermalPrinter()) {
+    notify("Direct printing is unavailable in this build. Opening the system print dialog.");
+  }
+  window.print();
+}
+
+async function printBill(bill) {
+  if (!bill) {
+    notify("That bill could not be found.");
+    return;
+  }
+  if (isPrintingReceipt) return;
+  isPrintingReceipt = true;
+  try {
+    if (!hasConfiguredDirectPrinter()) {
+      printUsingSystemDialog();
+      return;
+    }
+    const ticket = await window.RaswantiThermalPrint.renderReceipt(bill, printerSettings);
+    await sendTicketToPrinter(ticket.canvas, "Bill");
+  } catch (error) {
+    console.error("Could not prepare the bill for thermal printing.", error);
+    notify(error && error.message ? error.message : "Could not prepare the bill for printing.");
+  } finally {
+    isPrintingReceipt = false;
+  }
+}
+
+async function printKotTicket(kot) {
+  if (!hasConfiguredDirectPrinter()) {
+    printUsingSystemDialog();
+    return true;
+  }
+  try {
+    const ticket = window.RaswantiThermalPrint.renderKot(kot, printerSettings);
+    return await sendTicketToPrinter(ticket.canvas, "Kitchen ticket");
+  } catch (error) {
+    console.error("Could not prepare the kitchen ticket for thermal printing.", error);
+    notify(error && error.message ? error.message : "Could not prepare the kitchen ticket for printing.");
+    return false;
+  }
+}
+
+async function testPrinter() {
+  if (!printerSettings.address || !hasConfiguredDirectPrinter()) {
+    notify("Select a printer in More before running a test print.");
+    return;
+  }
+  const testKOT = {
+    order: { modeLabel: "Printer setup", customer: "Test ticket" },
+    number: "TEST",
+    createdAt: new Date().toISOString(),
+    changes: [{ name: "Bluetooth print test", quantity: 1 }],
+    reprint: false,
+  };
+  try {
+    const ticket = window.RaswantiThermalPrint.renderKot(testKOT, printerSettings);
+    await sendTicketToPrinter(ticket.canvas, "Test ticket");
+  } catch (error) {
+    console.error("Could not prepare a printer test ticket.", error);
+    notify(error && error.message ? error.message : "Could not prepare a printer test ticket.");
+  }
+}
+
+function initializePrinterSettings() {
+  renderPrinterSettings();
+  $("#refreshPrintersButton").addEventListener("click", listPairedPrinters);
+  $("#scanBlePrintersButton").addEventListener("click", scanBlePrinters);
+  $("#savePrinterButton").addEventListener("click", useSelectedPrinter);
+  $("#testPrinterButton").addEventListener("click", testPrinter);
+  $("#printerDeviceSelect").addEventListener("change", () => {
+    $("#savePrinterButton").disabled = !getThermalPrinter() || !$("#printerDeviceSelect").value;
+  });
+  $("#removePrinterButton").addEventListener("click", () => {
+    const previous = printerSettings;
+    printerSettings = { ...printerSettings, name: "", address: "", transport: "bluetooth" };
+    if (persistPrinterSettings()) {
+      setPrinterStatus("Printer removed. New bills and kitchen tickets will use the system print dialog.");
+    } else printerSettings = previous;
+  });
+  $("#printerPaperWidth").addEventListener("change", (event) => {
+    const previous = printerSettings;
+    printerSettings = { ...printerSettings, paperWidth: Number(event.target.value) };
+    if (!persistPrinterSettings()) {
+      printerSettings = previous;
+      renderPrinterSettings(true);
+    }
+  });
+  $("#printerDensity").addEventListener("change", (event) => {
+    const previous = printerSettings;
+    printerSettings = { ...printerSettings, density: Number(event.target.value) };
+    if (!persistPrinterSettings()) {
+      printerSettings = previous;
+      renderPrinterSettings(true);
+    }
+  });
 }
 
 function initialize() {
@@ -1798,6 +2115,7 @@ function initialize() {
   }).format(new Date());
   elements.taxRate.value = String(taxRate);
   if ($("#moreTaxRate")) $("#moreTaxRate").value = String(taxRate);
+  initializePrinterSettings();
   renderTableControls();
   renderAll();
 }
@@ -2138,7 +2456,7 @@ $("#saveRunningOrderButton").addEventListener("click", saveRunningOrder);
 $("#billOnlyRunningOrderButton").addEventListener("click", () => completeRunningOrder(editingRunningOrderId, false));
 $("#billPrintRunningOrderButton").addEventListener("click", () => completeRunningOrder(editingRunningOrderId, true));
 $("#previewKotButton").addEventListener("click", openKOTPreview);
-$("#printKotButton").addEventListener("click", printPendingKOT);
+$("#printKotButton").addEventListener("click", () => void printPendingKOT());
 elements.orderDiscount.addEventListener("input", renderOrderItems);
 elements.orderServiceCharge.addEventListener("input", renderOrderItems);
 $("#runningOrderSettingsButton").addEventListener("click", () => {
@@ -2157,7 +2475,7 @@ $("#moreTaxRate").addEventListener("input", () => {
   save(STORAGE_KEYS.taxRate, taxRate);
   renderCart();
 });
-$("#printReceiptButton").addEventListener("click", () => window.print());
+$("#printReceiptButton").addEventListener("click", () => void printBill(activeReceiptBill));
 elements.runningOrderDialog.addEventListener("cancel", (event) => {
   if (!persistActiveOrderDraft()) event.preventDefault();
 });

@@ -4,7 +4,7 @@
   "private": true,
   "description": "Offline-first billing and running orders for Raswanti Ice Cream and Fast Food",
   "scripts": {
-    "check": "node --check app.js && node scripts/check-static-site.js"
+    "check": "node --check app.js && node --check thermal-print.js && node scripts/check-static-site.js && node scripts/check-thermal-print.js"
   },
   "devDependencies": {
     "@tesseract.js-data/eng": "1.0.0",

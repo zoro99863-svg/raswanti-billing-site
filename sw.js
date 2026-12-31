@@ -1,11 +1,12 @@
 "use strict";
 
-const CACHE = "raswanti-billing-v20261226s";
+const CACHE = "raswanti-billing-v20261231printer";
 const CORE_FILES = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./thermal-print.js",
   "./manifest.webmanifest",
   "./assets/raswanti-logo.jpeg",
   "./assets/QR.jpg",
