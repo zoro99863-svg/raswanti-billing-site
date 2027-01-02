@@ -7,8 +7,13 @@ const root = path.resolve(__dirname, "..");
 const indexPath = path.join(root, "index.html");
 const requiredFiles = [
   "app.js",
+  "thermal-print.js",
   "styles.css",
   "assets/raswanti-logo.jpeg",
+  "manifest.webmanifest",
+  "sw.js",
+  "assets/QR.jpg",
+  "assets/raswanti_menu_items.csv",
   "assets/ocr/tesseract.min.js",
   "assets/ocr/worker.min.js",
   "assets/ocr/lang-data/eng.traineddata.gz",
