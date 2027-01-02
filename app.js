@@ -12,6 +12,7 @@ const STORAGE_KEYS = {
 };
 const SUPABASE_URL = "https://fjwgwukajcdegtrryoyx.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_j6BEt2_LzrKCJl7L4w0m4w_w86xs61Y";
+const QR_API_ORIGIN = "https://raswanti-billing.vercel.app";
 const raswantiSupabase = IS_LOCAL_PREVIEW ? null : window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const CSV_RESET_KEY = `${PREVIEW_STORAGE_PREFIX}raswanti.csv-reset.v1`;
 const CSV_RESET_VERSION = "2026-12-26-menu-v1";
@@ -348,7 +349,6 @@ function createTableQrToken() {
 }
 
 function readTableQrTokens(numbers) {
-  if (!IS_LOCAL_PREVIEW) return {};
   let tokens = {};
   try {
     const stored = localStorage.getItem(TABLE_QR_TOKENS_KEY);
@@ -377,14 +377,17 @@ function readTableQrTokens(numbers) {
 }
 
 function ensureTableQrToken(number) {
-  if (!IS_LOCAL_PREVIEW) return "";
   if (!tableQrTokens[number]) tableQrTokens[number] = createTableQrToken();
   localStorage.setItem(TABLE_QR_TOKENS_KEY, JSON.stringify(tableQrTokens));
   return tableQrTokens[number];
 }
 
+function getQrTableNumbers() {
+  return [...new Set([...tableNumbers, 1, 2, 3, 4])].sort((left, right) => left - right);
+}
+
 function removeTableQrToken(number) {
-  if (!IS_LOCAL_PREVIEW || !tableQrTokens[number]) return;
+  if (!tableQrTokens[number]) return;
   const next = { ...tableQrTokens };
   delete next[number];
   localStorage.setItem(TABLE_QR_TOKENS_KEY, JSON.stringify(next));
@@ -409,8 +412,8 @@ function save(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     saveRemote(key, value);
-    if (IS_LOCAL_PREVIEW && [STORAGE_KEYS.products, STORAGE_KEYS.tables, STORAGE_KEYS.taxRate].includes(key)) {
-      scheduleLocalQrConfigSync();
+    if ([STORAGE_KEYS.products, STORAGE_KEYS.tables, STORAGE_KEYS.taxRate].includes(key)) {
+      queueQrConfigSync();
     }
     return true;
   } catch (error) {
@@ -1350,56 +1353,69 @@ function renderTableControls(selectedTable = "") {
   elements.orderTableSelect.value = selected;
 }
 
-async function localQrRequest(path, options) {
-  const response = await fetch(path, options);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "The local QR preview request failed.");
+async function qrApiRequest(path, options) {
+  const origin = IS_LOCAL_PREVIEW ? window.location.origin : QR_API_ORIGIN;
+  const response = await fetch(new URL(path, `${origin}/`), options);
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`The QR service returned an invalid response (${response.status}).`);
+  }
+  if (!response.ok) throw new Error(result.error || "The QR ordering request failed.");
   return result;
 }
 
-function queueLocalQrConfigSync() {
-  if (!IS_LOCAL_PREVIEW) return;
+function queueQrConfigSync() {
   clearTimeout(qrConfigSyncTimer);
-  qrConfigSyncTimer = setTimeout(() => void syncLocalQrConfig(), 150);
+  qrConfigSyncTimer = setTimeout(() => void syncQrConfig(), 150);
 }
 
-async function syncLocalQrConfig() {
-  if (!IS_LOCAL_PREVIEW) return;
+async function syncQrConfig() {
   try {
     const config = {
-      tables: tableNumbers.map((number) => ({ number, token: ensureTableQrToken(number) })),
+      tables: getQrTableNumbers().map((number) => ({ number, token: ensureTableQrToken(number) })),
       products: products.map(({ id, name, category, price }) => ({ id, name, category, price })),
       taxRate,
     };
-    const result = await localQrRequest("/api/qr/config", {
+    const result = await qrApiRequest("/api/qr/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(config),
     });
-    const previewInfo = await localQrRequest("/api/qr/preview-info");
-    const isLoopback = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-    localQrBaseUrl = isLoopback ? previewInfo.networkUrl || window.location.origin : window.location.origin;
-    $("#qrPreviewStatus").textContent = `${result.tables} table QR codes are ready. ${localQrBaseUrl ? `Phone preview: ${localQrBaseUrl}` : "Orders stay on this local preview server."}`;
+    if (IS_LOCAL_PREVIEW) {
+      const previewInfo = await qrApiRequest("/api/qr/preview-info");
+      const isLoopback = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+      localQrBaseUrl = isLoopback ? previewInfo.networkUrl || window.location.origin : window.location.origin;
+      $("#qrPreviewStatus").textContent = `${result.tables} local table QR codes are ready. ${localQrBaseUrl ? `Phone preview: ${localQrBaseUrl}` : "Orders stay on this local preview server."}`;
+    } else {
+      if (!Array.isArray(result.tables)) throw new Error("The hosted QR service returned an invalid table list.");
+      tableQrTokens = Object.fromEntries(result.tables.map((table) => [table.number, table.token]));
+      localStorage.setItem(TABLE_QR_TOKENS_KEY, JSON.stringify(tableQrTokens));
+      localQrBaseUrl = QR_API_ORIGIN;
+      $("#qrPreviewStatus").textContent = `${result.tables.length} hosted table QR codes are ready. Keep the staff app online to receive orders.`;
+    }
     $("#qrPreviewStatus").classList.remove("is-error");
     void renderTableQrCodes();
   } catch (error) {
-    console.error("Could not sync the local QR menu and tables.", error);
+    console.error("Could not sync QR tables with the order service.", error);
     $("#qrPreviewStatus").textContent = error && error.message
       ? error.message
-      : "Could not connect to the local QR preview server.";
+      : "Could not connect to the QR order service.";
     $("#qrPreviewStatus").classList.add("is-error");
   }
 }
 
 function renderTableQrCodes() {
   const container = $("#qrTableCodes");
-  if (!container || !IS_LOCAL_PREVIEW) return;
+  if (!container) return;
   if (!window.RaswantiQRCode) {
-    $("#qrPreviewStatus").textContent = "QR code generator did not load. Restart the local preview after running npm run check.";
+    $("#qrPreviewStatus").textContent = "QR code generator did not load. Refresh the app and try again.";
     $("#qrPreviewStatus").classList.add("is-error");
     return;
   }
-  container.innerHTML = tableNumbers.map((number) => {
+  const qrTableNumbers = getQrTableNumbers();
+  container.innerHTML = qrTableNumbers.map((number) => {
     const token = ensureTableQrToken(number);
     const target = new URL("./order.html", localQrBaseUrl || window.location.href);
     target.searchParams.set("token", token);
@@ -1409,7 +1425,7 @@ function renderTableQrCodes() {
       <a href="${escapeHtml(target.toString())}" target="_blank" rel="noopener">Open test menu</a>
     </article>`;
   }).join("");
-  for (const number of tableNumbers) {
+  for (const number of qrTableNumbers) {
     const token = tableQrTokens[number];
     const target = new URL("./order.html", localQrBaseUrl || window.location.href);
     target.searchParams.set("token", token);
@@ -1427,10 +1443,9 @@ function renderTableQrCodes() {
 }
 
 function printTableQrCodes() {
-  if (!IS_LOCAL_PREVIEW) return;
   const target = new URL("./print-qrs.html", window.location.href);
   if (localQrBaseUrl) target.searchParams.set("base", localQrBaseUrl);
-  target.searchParams.set("tables", JSON.stringify(tableNumbers.map((number) => ({
+  target.searchParams.set("tables", JSON.stringify(getQrTableNumbers().map((number) => ({
     number,
     token: ensureTableQrToken(number),
   }))));
@@ -1525,7 +1540,7 @@ async function testQrOrderAlert() {
 function renderIncomingQrOrders() {
   const panel = $("#qrIncomingPanel");
   if (!panel) return;
-  panel.hidden = !IS_LOCAL_PREVIEW;
+  panel.hidden = false;
   $("#qrIncomingCount").textContent = String(incomingQrOrders.length);
   $("#qrIncomingStatus").textContent = incomingQrOrders.length
     ? `${incomingQrOrders.length} order${incomingQrOrders.length === 1 ? "" : "s"} waiting for staff review.`
@@ -1544,10 +1559,9 @@ function renderIncomingQrOrders() {
     </article>`).join("");
 }
 
-async function refreshLocalQrOrders() {
-  if (!IS_LOCAL_PREVIEW) return;
+async function refreshQrOrders() {
   try {
-    const result = await localQrRequest("/api/qr/orders");
+    const result = await qrApiRequest("/api/qr/orders");
     const orders = Array.isArray(result.orders) ? result.orders : [];
     const newOrders = hasFetchedIncomingQrOrders
       ? orders.filter((order) => !seenIncomingQrOrderIds.has(order.id))
@@ -1571,6 +1585,15 @@ async function refreshLocalQrOrders() {
 }
 
 function mergeQrOrderIntoRunningOrders(qrOrder) {
+  const tableNumber = Number(qrOrder.table);
+  if (Number.isSafeInteger(tableNumber) && tableNumber > 0 && !tableNumbers.includes(tableNumber)) {
+    const previousTables = tableNumbers;
+    tableNumbers = [...new Set([...tableNumbers, tableNumber])].sort((left, right) => left - right);
+    if (!save(STORAGE_KEYS.tables, tableNumbers)) {
+      tableNumbers = previousTables;
+      return null;
+    }
+  }
   const tableOrders = getOrdersForTable(qrOrder.table);
   const alreadyAdded = runningOrders.find((entry) =>
     entry && Array.isArray(entry.qrOrderIds) && entry.qrOrderIds.includes(qrOrder.id));
@@ -1630,7 +1653,7 @@ function mergeQrOrderIntoRunningOrders(qrOrder) {
   return merged;
 }
 
-async function handleLocalQrOrder(orderId, status) {
+async function handleQrOrder(orderId, status) {
   const qrOrder = incomingQrOrders.find((entry) => entry.id === orderId);
   if (!qrOrder) return;
   try {
@@ -1639,7 +1662,7 @@ async function handleLocalQrOrder(orderId, status) {
       mergedOrder = mergeQrOrderIntoRunningOrders(qrOrder);
       if (!mergedOrder) return;
     }
-    const result = await localQrRequest(`/api/qr/orders/${encodeURIComponent(orderId)}/status`, {
+    const result = await qrApiRequest(`/api/qr/orders/${encodeURIComponent(orderId)}/status`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
@@ -2705,9 +2728,15 @@ function initialize() {
     $("#homeView .trial-banner strong").textContent = "Local QR preview";
     $("#homeView .trial-banner span").textContent = "This preview is isolated from live Supabase data.";
   }
-  $("#qrOrderSettingsCard").hidden = !IS_LOCAL_PREVIEW;
+  $("#qrOrderSettingsCard").hidden = false;
+  if (IS_LOCAL_PREVIEW) {
+    $("#qrOrderSettingsTitle").textContent = "Table QR ordering · local preview";
+    $("#qrOrderSettingsDescription").textContent = "Preview orders stay on this local server and do not sync to the live website.";
+  } else {
+    $("#qrOrderSettingsTitle").textContent = "Table QR ordering";
+    $("#qrOrderSettingsDescription").textContent = "Guests can order from these links while this staff app is online. QR orders are shared publicly; do not include sensitive information.";
+  }
   $("#printTableQrsButton").addEventListener("click", printTableQrCodes);
-  renderTableQrCodes();
   renderTableControls();
   renderAll();
 }
@@ -2790,13 +2819,13 @@ document.addEventListener("click", (event) => {
 
   const acceptQrOrderButton = target.closest("[data-qr-order-accept]");
   if (acceptQrOrderButton) {
-    void handleLocalQrOrder(acceptQrOrderButton.dataset.qrOrderAccept, "accepted");
+    void handleQrOrder(acceptQrOrderButton.dataset.qrOrderAccept, "accepted");
     return;
   }
 
   const rejectQrOrderButton = target.closest("[data-qr-order-reject]");
   if (rejectQrOrderButton) {
-    void handleLocalQrOrder(rejectQrOrderButton.dataset.qrOrderReject, "rejected");
+    void handleQrOrder(rejectQrOrderButton.dataset.qrOrderReject, "rejected");
     return;
   }
 
@@ -3163,12 +3192,10 @@ async function startApp() {
   seedLocalQrPreviewTables();
   await syncSupabaseToApp();
   initialize();
-  if (IS_LOCAL_PREVIEW) {
-    await syncLocalQrConfig();
-    await refreshLocalQrOrders();
-    qrPollTimer = setInterval(() => void refreshLocalQrOrders(), 2500);
-    return;
-  }
+  await syncQrConfig();
+  await refreshQrOrders();
+  qrPollTimer = setInterval(() => void refreshQrOrders(), 2500);
+  if (IS_LOCAL_PREVIEW) return;
   if (!raswantiSupabase) return;
   raswantiSupabase
     .channel("raswanti-app-state")

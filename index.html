@@ -16,10 +16,10 @@
     <link rel="stylesheet" href="styles.css?v=20270102qr3" />
     <script src="assets/ocr/tesseract.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-    <script src="thermal-print.js?v=20270102qr1" defer></script>
-    <script src="order-reporting.js?v=20270102qr1" defer></script>
-    <script src="qr-code.js?v=20270102qr1" defer></script>
-    <script src="app.js?v=20270102qr3" defer></script>
+    <script src="thermal-print.js?v=20270102hostedqr1" defer></script>
+    <script src="order-reporting.js?v=20270102hostedqr1" defer></script>
+    <script src="qr-code.js?v=20270102hostedqr1" defer></script>
+    <script src="app.js?v=20270102hostedqr1" defer></script>
   </head>
   <body>
     <aside class="sidebar">
@@ -158,7 +158,7 @@
             <button class="button button-primary" type="button" id="addRunningOrderButton">＋ Add order</button>
           </div>
         </div>
-        <section class="qr-incoming-panel" id="qrIncomingPanel" hidden>
+        <section class="qr-incoming-panel" id="qrIncomingPanel">
           <div class="qr-incoming-heading"><div><h2>New QR orders</h2><p class="muted" id="qrIncomingStatus">Waiting for table orders…</p></div><span class="qr-incoming-count" id="qrIncomingCount">0</span></div>
           <div class="qr-alert-controls">
             <div>
@@ -264,14 +264,15 @@
             </div>
             <p class="printer-status" id="printerStatus" role="status" aria-live="polite">USB printing on the website requires HTTPS and a WebUSB-capable browser. Android and browser security require approval during setup; tickets do not prompt each time. Verify printer compatibility with a test print.</p>
           </section>
-          <section class="settings-card qr-order-settings-card" id="qrOrderSettingsCard" hidden>
+          <section class="settings-card qr-order-settings-card" id="qrOrderSettingsCard">
             <span class="settings-icon" aria-hidden="true">▦</span>
-            <div><strong>Table QR ordering · local preview</strong><p>Each table gets a unique QR menu link. Guests submit orders for staff review and pay at the counter. Preview orders are stored only in the local development server.</p></div>
+            <div><strong id="qrOrderSettingsTitle">Table QR ordering</strong><p id="qrOrderSettingsDescription">Preparing QR ordering…</p></div>
             <div class="qr-table-codes" id="qrTableCodes"></div>
             <div class="printer-settings-actions">
               <button class="button button-outline" id="printTableQrsButton" type="button">Print all table QR codes</button>
             </div>
-            <p class="printer-status" id="qrPreviewStatus" role="status" aria-live="polite">Preparing local table QR codes…</p>
+            <p class="printer-status" id="qrPreviewStatus" role="status" aria-live="polite">Preparing table QR codes…</p>
+            <p class="printer-status">Keep the staff app open and online for incoming-order alerts. QR staff actions have no sign-in; anyone with public access can view or change QR orders.</p>
           </section>
         </div>
       </section>
