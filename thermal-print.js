@@ -204,17 +204,115 @@
     return commands;
   }
 
+  function findWebUsbOutput(configuration) {
+    const candidates = [];
+    for (const usbInterface of configuration.interfaces) {
+      for (const alternate of usbInterface.alternates) {
+        for (const endpoint of alternate.endpoints) {
+          if (endpoint.direction === "out" && endpoint.type === "bulk") {
+            const priority = alternate.interfaceClass === 7 ? 0 : alternate.interfaceClass === 0xff ? 1 : 2;
+            candidates.push({ usbInterface, alternate, endpoint, priority });
+          }
+        }
+      }
+    }
+    candidates.sort((left, right) => left.priority - right.priority);
+    return candidates[0] || null;
+  }
+
+  async function validateWebUsbDevice(device) {
+    if (!device) throw new Error("Choose a USB printer first.");
+    let opened = false;
+    try {
+      await device.open();
+      opened = true;
+      if (!device.configuration) {
+        const configuration = device.configurations[0];
+        if (!configuration) throw new Error("The selected USB device has no active configuration.");
+        await device.selectConfiguration(configuration.configurationValue);
+      }
+      if (!findWebUsbOutput(device.configuration)) {
+        throw new Error("The selected USB device has no bulk OUT printer endpoint.");
+      }
+    } finally {
+      if (opened) await device.close();
+    }
+  }
+
+  async function printWebUsb(bytes, target) {
+    const usb = window.navigator && window.navigator.usb;
+    if (!window.isSecureContext || !usb || typeof usb.getDevices !== "function") {
+      throw new Error("USB printing from the website requires HTTPS and a browser with WebUSB support.");
+    }
+    const devices = await usb.getDevices();
+    const matches = devices.filter((device) =>
+      device.vendorId === Number(target.vendorId) &&
+      device.productId === Number(target.productId) &&
+      (!target.serialNumber || device.serialNumber === target.serialNumber));
+    if (matches.length === 0) {
+      throw new Error("This website no longer has permission for the selected USB printer. Reconnect it from More.");
+    }
+    if (matches.length > 1) {
+      throw new Error("More than one matching USB printer is authorized. Disconnect the other printer and retry.");
+    }
+
+    const device = matches[0];
+    let opened = false;
+    let claimedInterfaceNumber = null;
+    try {
+      await device.open();
+      opened = true;
+      if (!device.configuration) {
+        const configuration = device.configurations[0];
+        if (!configuration) throw new Error("The selected USB device has no active configuration.");
+        await device.selectConfiguration(configuration.configurationValue);
+      }
+      const output = findWebUsbOutput(device.configuration);
+      if (!output) throw new Error("The selected USB device has no bulk OUT printer endpoint.");
+      if (device.configuration.interfaces
+        .find((entry) => entry.interfaceNumber === output.usbInterface.interfaceNumber)
+        .alternate.alternateSetting !== output.alternate.alternateSetting) {
+        await device.selectAlternateInterface(output.usbInterface.interfaceNumber, output.alternate.alternateSetting);
+      }
+      await device.claimInterface(output.usbInterface.interfaceNumber);
+      claimedInterfaceNumber = output.usbInterface.interfaceNumber;
+      for (let offset = 0; offset < bytes.length; offset += 4096) {
+        const chunk = bytes.subarray(offset, Math.min(offset + 4096, bytes.length));
+        const result = await device.transferOut(output.endpoint.endpointNumber, chunk);
+        if (result.status !== "ok" || result.bytesWritten !== chunk.length) {
+          throw new Error("The USB printer did not accept the complete ticket data.");
+        }
+      }
+    } finally {
+      try {
+        if (claimedInterfaceNumber !== null) await device.releaseInterface(claimedInterfaceNumber);
+      } finally {
+        if (opened) await device.close();
+      }
+    }
+  }
+
   function printCanvas(canvas, settings, device) {
+    const bytes = toEscPos(canvas, settings.density);
+    if (device.transport === "webusb") return printWebUsb(bytes, device);
+
     const plugin = window.RaswantiThermalPrinter;
     if (!plugin || !plugin.ThermalPrinter || !plugin.bytesToBase64) {
-      throw new Error("Direct Bluetooth printing is only available in the Android app.");
+      throw new Error("Direct printer transport is not available in this app.");
     }
-    const data = plugin.bytesToBase64(toEscPos(canvas, settings.density));
-    const target = device.transport === "ble"
-      ? { transport: "ble", address: device.address }
-      : { transport: "bluetooth", address: device.address };
+    const data = plugin.bytesToBase64(bytes);
+    let target;
+    if (device.transport === "usb") {
+      target = { transport: "usb", vendorId: Number(device.vendorId), productId: Number(device.productId) };
+    } else if (device.transport === "ble") {
+      target = { transport: "ble", address: device.address };
+    } else if (device.transport === "bluetooth") {
+      target = { transport: "bluetooth", address: device.address };
+    } else {
+      throw new Error("The selected printer transport is not supported.");
+    }
     return plugin.ThermalPrinter.print({ ...target, data });
   }
 
-  window.RaswantiThermalPrint = { renderReceipt, renderKot, printCanvas };
+  window.RaswantiThermalPrint = { renderReceipt, renderKot, printCanvas, validateWebUsbDevice };
 })();

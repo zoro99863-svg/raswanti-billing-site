@@ -15,7 +15,16 @@ const raswantiSupabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PU
 const CSV_RESET_KEY = "raswanti.csv-reset.v1";
 const CSV_RESET_VERSION = "2026-12-26-menu-v1";
 const PRINTER_SETTINGS_KEY = "raswanti.printerSettings.v1";
-const DEFAULT_PRINTER_SETTINGS = { paperWidth: 58, density: 180, name: "", address: "", transport: "bluetooth" };
+const DEFAULT_PRINTER_SETTINGS = {
+  paperWidth: 58,
+  density: 180,
+  name: "",
+  address: "",
+  transport: "bluetooth",
+  vendorId: null,
+  productId: null,
+  serialNumber: "",
+};
 
 const starterProducts = [
   { id: "menu-double-cheese", name: "Double Cheese", category: "Pizza", price: 150 },
@@ -223,10 +232,16 @@ function readPrinterSettings() {
     const saved = localStorage.getItem(PRINTER_SETTINGS_KEY);
     if (saved === null) return { ...DEFAULT_PRINTER_SETTINGS };
     const parsed = JSON.parse(saved);
+    const validTransport = ["bluetooth", "ble", "usb", "webusb"].includes(parsed && parsed.transport);
+    const vendorId = parsed && parsed.vendorId;
+    const productId = parsed && parsed.productId;
+    const hasValidUsbIds = Number.isInteger(vendorId) && vendorId >= 0 && vendorId <= 65535 &&
+      Number.isInteger(productId) && productId >= 0 && productId <= 65535;
     if (!parsed || typeof parsed !== "object" || ![58, 80].includes(Number(parsed.paperWidth)) ||
         ![150, 180, 205].includes(Number(parsed.density)) ||
-        typeof parsed.name !== "string" || typeof parsed.address !== "string" ||
-        !["bluetooth", "ble"].includes(parsed.transport)) {
+        typeof parsed.name !== "string" || typeof parsed.address !== "string" || !validTransport ||
+        (["usb", "webusb"].includes(parsed.transport) && !hasValidUsbIds) ||
+        (parsed.serialNumber != null && typeof parsed.serialNumber !== "string")) {
       throw new Error("Saved printer settings have an invalid format.");
     }
     return {
@@ -235,6 +250,9 @@ function readPrinterSettings() {
       name: parsed.name,
       address: parsed.address,
       transport: parsed.transport,
+      vendorId: hasValidUsbIds ? vendorId : null,
+      productId: hasValidUsbIds ? productId : null,
+      serialNumber: typeof parsed.serialNumber === "string" ? parsed.serialNumber : "",
     };
   } catch (error) {
     printerSettingsLoadError = error;
@@ -1850,8 +1868,21 @@ function getThermalPrinter() {
   return window.RaswantiThermalPrinter && window.RaswantiThermalPrinter.ThermalPrinter;
 }
 
+function canUseWebUSB() {
+  return Boolean(window.isSecureContext && navigator.usb && typeof navigator.usb.requestDevice === "function");
+}
+
+function hasSavedPrinter() {
+  if (printerSettings.transport === "usb" || printerSettings.transport === "webusb") {
+    return Number.isInteger(printerSettings.vendorId) && Number.isInteger(printerSettings.productId);
+  }
+  return Boolean(printerSettings.address);
+}
+
 function hasConfiguredDirectPrinter() {
-  return Boolean(printerSettings.address && getThermalPrinter() && window.RaswantiThermalPrint);
+  if (!window.RaswantiThermalPrint || !hasSavedPrinter()) return false;
+  if (printerSettings.transport === "webusb") return canUseWebUSB();
+  return Boolean(getThermalPrinter());
 }
 
 function setPrinterStatus(message, isError = false) {
@@ -1863,6 +1894,7 @@ function setPrinterStatus(message, isError = false) {
 
 function renderPrinterSettings(preserveStatus = false) {
   const plugin = getThermalPrinter();
+  const webUSB = canUseWebUSB();
   const paperWidth = $("#printerPaperWidth");
   const density = $("#printerDensity");
   const deviceSelect = $("#printerDeviceSelect");
@@ -1871,29 +1903,46 @@ function renderPrinterSettings(preserveStatus = false) {
   density.value = String(printerSettings.density);
   deviceSelect.replaceChildren(new Option("Choose a printer", ""));
   availablePrinters.forEach((device, index) => {
-    const transport = device.transport === "ble" || device.kind === "le" ? "ble" : "bluetooth";
-    const type = transport === "ble" ? "BLE" : "Bluetooth SPP";
+    const transport = device.transport === "ble" || device.kind === "le" ? "ble" : device.transport;
+    const type = {
+      ble: "BLE",
+      bluetooth: "Bluetooth SPP",
+      usb: "USB",
+      webusb: "USB",
+    }[transport] || "Printer";
     deviceSelect.add(new Option(`${device.name || "Unnamed printer"} (${type})`, String(index)));
   });
-  deviceSelect.disabled = !plugin || availablePrinters.length === 0;
+  deviceSelect.disabled = (!plugin && !webUSB) || availablePrinters.length === 0;
   $("#refreshPrintersButton").disabled = !plugin;
   $("#scanBlePrintersButton").disabled = !plugin;
-  $("#savePrinterButton").disabled = !plugin || availablePrinters.length === 0 || !deviceSelect.value;
-  $("#testPrinterButton").disabled = !plugin || !printerSettings.address;
-  $("#removePrinterButton").hidden = !printerSettings.address;
-  paperWidth.disabled = !plugin;
-  density.disabled = !plugin;
+  $("#findUsbPrintersButton").disabled = !plugin && !webUSB;
+  $("#savePrinterButton").disabled = (!plugin && !webUSB) || availablePrinters.length === 0 || !deviceSelect.value;
+  $("#testPrinterButton").disabled = !hasConfiguredDirectPrinter();
+  $("#removePrinterButton").hidden = !hasSavedPrinter();
+  paperWidth.disabled = !plugin && !webUSB;
+  density.disabled = !plugin && !webUSB;
 
   if (!preserveStatus) {
     if (printerSettingsLoadError) {
       setPrinterStatus("Saved printer settings could not be read. Choose a printer again and save its settings.", true);
-    } else if (!plugin) {
-      setPrinterStatus("Direct Bluetooth printing is available in the Android app. This browser uses its normal print dialog.");
-    } else if (printerSettings.address) {
-      const type = printerSettings.transport === "ble" ? "BLE" : "Bluetooth SPP";
-      setPrinterStatus(`Selected: ${printerSettings.name} (${type}). Power on the printer before printing. Run a test print to check compatibility.`);
+    } else if (hasSavedPrinter() && hasConfiguredDirectPrinter()) {
+      const type = {
+        ble: "BLE",
+        bluetooth: "Bluetooth SPP",
+        usb: "Android USB",
+        webusb: "WebUSB",
+      }[printerSettings.transport];
+      setPrinterStatus(`Selected: ${printerSettings.name} (${type}). Run a test print to check the connection.`);
+    } else if (printerSettings.transport === "webusb" && !webUSB) {
+      setPrinterStatus("This browser cannot access the saved USB printer. Use HTTPS in a WebUSB-capable browser or print through Android.");
+    } else if (hasSavedPrinter() && printerSettings.transport !== "webusb" && !plugin) {
+      setPrinterStatus("The saved Android printer can only print from the Android app. Configure a separate USB printer for this browser.");
+    } else if (plugin) {
+      setPrinterStatus("Android USB access is granted during setup and may be requested again after reconnecting the printer. Bluetooth printers can be paired or scanned here.");
+    } else if (webUSB) {
+      setPrinterStatus("USB printing is supported in this secure browser. Connect a printer here and approve its one-time device selection; later tickets print directly.");
     } else {
-      setPrinterStatus("Pair the printer in Android Bluetooth settings, then find it here. BLE-only printers can be found with Scan nearby BLE.");
+      setPrinterStatus("USB printing from the website needs HTTPS and WebUSB (Chrome or Edge). Use the Android app or the system print dialog in unsupported browsers.");
     }
   }
 }
@@ -1906,11 +1955,21 @@ function persistPrinterSettings() {
 
 function printerErrorMessage(error, action) {
   const code = error && error.code;
+  const isUsb = printerSettings.transport === "usb" || printerSettings.transport === "webusb";
+  if (isUsb && (code === "permission_denied" || ["NotAllowedError", "SecurityError"].includes(error && error.name))) {
+    return "USB access was denied. Reconnect the printer from More and approve access once during setup.";
+  }
   if (code === "permission_denied") return "Bluetooth permission was denied. Allow Nearby devices in Android app permissions, then try again.";
-  if (code === "not_found") return "Printer not found. Check that it is powered on and paired, then select it again.";
-  if (code === "connect_failed") return "Could not connect to the printer. Check its power, Bluetooth pairing, and supported print mode.";
-  if (code === "write_failed") return "The printer connection dropped while sending the ticket. Check paper and Bluetooth, then retry.";
-  if (code === "unavailable") return "Bluetooth printing is unavailable on this device.";
+  if (code === "not_found") return isUsb
+    ? "USB printer not found. Check its cable and connection, then reconnect it from More."
+    : "Printer not found. Check that it is powered on and paired, then select it again.";
+  if (code === "connect_failed") return isUsb
+    ? "Could not open the USB printer. Check its cable and supported USB print mode."
+    : "Could not connect to the printer. Check its power, Bluetooth pairing, and supported print mode.";
+  if (code === "write_failed") return isUsb
+    ? "The USB connection dropped while sending the ticket. Check the cable and printer, then retry."
+    : "The printer connection dropped while sending the ticket. Check paper and Bluetooth, then retry.";
+  if (code === "unavailable") return isUsb ? "USB printing is unavailable on this device." : "Bluetooth printing is unavailable on this device.";
   return `${action} failed: ${error && error.message ? error.message : "Unknown printer error."}`;
 }
 
@@ -1956,37 +2015,110 @@ async function scanBlePrinters() {
   }
 }
 
+async function findUsbPrinters() {
+  const plugin = getThermalPrinter();
+  const button = $("#findUsbPrintersButton");
+  availablePrinters = [];
+  button.disabled = true;
+  setPrinterStatus(plugin
+    ? "Looking for connected USB printers…"
+    : "Choose the USB printer in your browser's device prompt…");
+  try {
+    if (plugin) {
+      const result = await plugin.list({ transport: "usb" });
+      availablePrinters = (result.devices || [])
+        .filter((device) => device.canPrint !== false)
+        .map((device) => ({ ...device, transport: "usb" }));
+      renderPrinterSettings(true);
+      setPrinterStatus(availablePrinters.length
+        ? `Found ${availablePrinters.length} USB printer${availablePrinters.length === 1 ? "" : "s"}. Choose one, then tap Use this printer.`
+        : "No compatible USB printer found. Connect it by USB and try again.");
+      return;
+    }
+    if (!canUseWebUSB()) {
+      setPrinterStatus("USB printing from the website requires HTTPS and WebUSB support.", true);
+      return;
+    }
+    const device = await navigator.usb.requestDevice({
+      filters: [{ classCode: 0 }, { classCode: 7 }, { classCode: 255 }],
+    });
+    availablePrinters = [{
+      transport: "webusb",
+      vendorId: device.vendorId,
+      productId: device.productId,
+      serialNumber: device.serialNumber || "",
+      name: device.productName || "USB printer",
+      webDevice: device,
+    }];
+    renderPrinterSettings(true);
+    setPrinterStatus(`Selected ${device.productName || "USB printer"}. Tap Use this printer to authorize and save it.`);
+  } catch (error) {
+    if (error && error.name === "NotFoundError") {
+      setPrinterStatus("USB printer selection was canceled.");
+    } else {
+      console.error("Could not find USB printers.", error);
+      setPrinterStatus(printerErrorMessage(error, "Finding USB printers"), true);
+    }
+  } finally {
+    renderPrinterSettings(true);
+  }
+}
+
 async function useSelectedPrinter() {
-  const index = Number($("#printerDeviceSelect").value);
+  const selectedValue = $("#printerDeviceSelect").value;
+  const index = Number(selectedValue);
   const device = availablePrinters[index];
-  if (!Number.isInteger(index) || !device || !device.address) {
+  if (selectedValue === "" || !Number.isInteger(index) || !device) {
     setPrinterStatus("Choose an available printer first.", true);
     return;
   }
-  const transport = device.transport === "ble" || device.kind === "le" ? "ble" : "bluetooth";
-  const target = { transport, address: device.address };
+  const transport = device.transport === "ble" || device.kind === "le"
+    ? "ble"
+    : device.transport === "usb" || device.transport === "webusb"
+      ? device.transport
+      : "bluetooth";
+  if (transport !== "usb" && transport !== "webusb" && !device.address) {
+    setPrinterStatus("The selected Bluetooth printer does not have a valid address.", true);
+    return;
+  }
+  const target = transport === "usb"
+    ? { transport, vendorId: Number(device.vendorId), productId: Number(device.productId) }
+    : transport === "webusb"
+      ? null
+      : { transport, address: device.address };
   $("#savePrinterButton").disabled = true;
   const previousSettings = printerSettings;
   try {
-    const permission = await getThermalPrinter().requestPermission(target);
-    if (permission && permission.granted === false) {
-      setPrinterStatus("Bluetooth permission was not granted. Allow it in Android settings and select the printer again.", true);
-      return;
+    if (transport === "webusb") {
+      await window.RaswantiThermalPrint.validateWebUsbDevice(device.webDevice);
+    } else {
+      const plugin = getThermalPrinter();
+      if (!plugin) throw new Error("This printer transport is only available in the Android app.");
+      const permission = await plugin.requestPermission(target);
+      if (permission && permission.granted === false) {
+        setPrinterStatus(transport === "usb"
+          ? "USB access was not granted. Reconnect the printer and approve access to use it."
+          : "Bluetooth permission was not granted. Allow it in Android settings and select the printer again.", true);
+        return;
+      }
     }
     printerSettings = {
       ...printerSettings,
-      name: device.name || "Bluetooth printer",
-      address: device.address,
+      name: device.name || (transport === "usb" || transport === "webusb" ? "USB printer" : "Bluetooth printer"),
+      address: device.address || "",
       transport,
+      vendorId: transport === "usb" || transport === "webusb" ? Number(device.vendorId) : null,
+      productId: transport === "usb" || transport === "webusb" ? Number(device.productId) : null,
+      serialNumber: transport === "usb" || transport === "webusb" ? device.serialNumber || "" : "",
     };
     if (persistPrinterSettings()) {
-      setPrinterStatus(`Selected ${printerSettings.name}. Bill and KOT printing will now send directly to this printer.`);
+      setPrinterStatus(`Selected ${printerSettings.name}. Bill and KOT printing will now send directly without asking again for each ticket.`);
     } else {
       printerSettings = previousSettings;
       renderPrinterSettings(true);
     }
   } catch (error) {
-    console.error("Could not set the selected Bluetooth printer.", error);
+    console.error("Could not set the selected printer.", error);
     setPrinterStatus(printerErrorMessage(error, "Selecting printer"), true);
   } finally {
     renderPrinterSettings(true);
@@ -2006,8 +2138,8 @@ async function sendTicketToPrinter(canvas, description) {
 }
 
 function printUsingSystemDialog() {
-  if (printerSettings.address && !getThermalPrinter()) {
-    notify("Direct printing is unavailable in this build. Opening the system print dialog.");
+  if (hasSavedPrinter() && !hasConfiguredDirectPrinter()) {
+    notify("Direct printing is unavailable for this saved printer here. Opening the system print dialog.");
   }
   window.print();
 }
@@ -2050,7 +2182,7 @@ async function printKotTicket(kot) {
 }
 
 async function testPrinter() {
-  if (!printerSettings.address || !hasConfiguredDirectPrinter()) {
+  if (!hasSavedPrinter() || !hasConfiguredDirectPrinter()) {
     notify("Select a printer in More before running a test print.");
     return;
   }
@@ -2074,14 +2206,25 @@ function initializePrinterSettings() {
   renderPrinterSettings();
   $("#refreshPrintersButton").addEventListener("click", listPairedPrinters);
   $("#scanBlePrintersButton").addEventListener("click", scanBlePrinters);
+  $("#findUsbPrintersButton").addEventListener("click", findUsbPrinters);
   $("#savePrinterButton").addEventListener("click", useSelectedPrinter);
   $("#testPrinterButton").addEventListener("click", testPrinter);
   $("#printerDeviceSelect").addEventListener("change", () => {
-    $("#savePrinterButton").disabled = !getThermalPrinter() || !$("#printerDeviceSelect").value;
+    const device = availablePrinters[Number($("#printerDeviceSelect").value)];
+    const canConfigure = device && (device.transport === "webusb" ? canUseWebUSB() : Boolean(getThermalPrinter()));
+    $("#savePrinterButton").disabled = !canConfigure || !$("#printerDeviceSelect").value;
   });
   $("#removePrinterButton").addEventListener("click", () => {
     const previous = printerSettings;
-    printerSettings = { ...printerSettings, name: "", address: "", transport: "bluetooth" };
+    printerSettings = {
+      ...printerSettings,
+      name: "",
+      address: "",
+      transport: "bluetooth",
+      vendorId: null,
+      productId: null,
+      serialNumber: "",
+    };
     if (persistPrinterSettings()) {
       setPrinterStatus("Printer removed. New bills and kitchen tickets will use the system print dialog.");
     } else printerSettings = previous;

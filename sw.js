@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE = "raswanti-billing-v20261231printer";
+const CACHE = "raswanti-billing-v20261231usb";
 const CORE_FILES = [
   "./",
   "./index.html",
