@@ -1,27 +1,115 @@
 "use strict";
 
+const IS_LOCAL_PREVIEW = new URLSearchParams(window.location.search).get("localPreview") === "1";
+const PREVIEW_STORAGE_PREFIX = IS_LOCAL_PREVIEW ? "raswanti.qrPreview." : "";
 const STORAGE_KEYS = {
-  products: "raswanti.products.v1",
-  bills: "raswanti.bills.v1",
-  customers: "raswanti.customers.v1",
-  taxRate: "raswanti.taxRate.v1",
-  runningOrders: "raswanti.runningOrders.v1",
-  tables: "raswanti.tables.v1",
+  products: `${PREVIEW_STORAGE_PREFIX}raswanti.products.v1`,
+  bills: `${PREVIEW_STORAGE_PREFIX}raswanti.bills.v1`,
+  customers: `${PREVIEW_STORAGE_PREFIX}raswanti.customers.v1`,
+  taxRate: `${PREVIEW_STORAGE_PREFIX}raswanti.taxRate.v1`,
+  runningOrders: `${PREVIEW_STORAGE_PREFIX}raswanti.runningOrders.v1`,
+  tables: `${PREVIEW_STORAGE_PREFIX}raswanti.tables.v1`,
+};
+const SUPABASE_URL = "https://fjwgwukajcdegtrryoyx.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_j6BEt2_LzrKCJl7L4w0m4w_w86xs61Y";
+const raswantiSupabase = IS_LOCAL_PREVIEW ? null : window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const CSV_RESET_KEY = `${PREVIEW_STORAGE_PREFIX}raswanti.csv-reset.v1`;
+const CSV_RESET_VERSION = "2026-12-26-menu-v1";
+const TABLE_QR_TOKENS_KEY = `${PREVIEW_STORAGE_PREFIX}raswanti.tableQrTokens.v1`;
+const LOCAL_PREVIEW_SEED_KEY = `${PREVIEW_STORAGE_PREFIX}raswanti.localQrPreviewSeed.v1`;
+const PRINTER_SETTINGS_KEY = `${PREVIEW_STORAGE_PREFIX}raswanti.printerSettings.v1`;
+const DEFAULT_PRINTER_SETTINGS = {
+  paperWidth: 58,
+  density: 180,
+  name: "",
+  address: "",
+  transport: "bluetooth",
+  vendorId: null,
+  productId: null,
+  serialNumber: "",
 };
 
 const starterProducts = [
-  { id: "ice-cream-scoop", name: "Vanilla Scoop", category: "Ice Cream", price: 40 },
-  { id: "ice-cream-chocolate", name: "Chocolate Scoop", category: "Ice Cream", price: 50 },
-  { id: "ice-cream-mango", name: "Mango Scoop", category: "Ice Cream", price: 50 },
-  { id: "ice-cream-sundae", name: "Chocolate Sundae", category: "Ice Cream", price: 90 },
-  { id: "ice-cream-family", name: "Family Pack", category: "Ice Cream", price: 240 },
-  { id: "fast-food-burger", name: "Veg Burger", category: "Fast Food", price: 80 },
-  { id: "fast-food-sandwich", name: "Grilled Sandwich", category: "Fast Food", price: 90 },
-  { id: "fast-food-fries", name: "French Fries", category: "Fast Food", price: 70 },
-  { id: "fast-food-pizza", name: "Cheese Pizza", category: "Fast Food", price: 150 },
-  { id: "beverage-cold-coffee", name: "Cold Coffee", category: "Beverages", price: 80 },
-  { id: "beverage-lemon-soda", name: "Lemon Soda", category: "Beverages", price: 40 },
-  { id: "beverage-water", name: "Water Bottle", category: "Beverages", price: 20 },
+  { id: "menu-double-cheese", name: "Double Cheese", category: "Pizza", price: 150 },
+  { id: "menu-veggies-cheese", name: "Veggies Cheese", category: "Pizza", price: 130 },
+  { id: "menu-veggies-cheese-corn", name: "Veggies Cheese Corn", category: "Pizza", price: 160 },
+  { id: "menu-classic-pizza", name: "Classic Pizza", category: "Pizza", price: 100 },
+  { id: "menu-margherita-cheese", name: "Margherita Cheese", category: "Pizza", price: 120 },
+  { id: "menu-corn-pizza", name: "Corn Pizza", category: "Pizza", price: 130 },
+  { id: "menu-jain-pizza", name: "Jain Pizza", category: "Pizza", price: 140 },
+  { id: "menu-paneer-tandoori-pizza", name: "Paneer Tandoori Pizza", category: "Pizza", price: 180 },
+  { id: "menu-farm-house-pizza", name: "Farm House Pizza", category: "Pizza", price: 200 },
+  { id: "menu-paneer-spicy-supreme", name: "Paneer Spicy Supreme", category: "Pizza", price: 240 },
+  { id: "menu-veggies-paradise", name: "Veggies Paradise", category: "Pizza", price: 230 },
+  { id: "menu-town-special-pizza", name: "Town Special Pizza", category: "Pizza", price: 270 },
+  { id: "menu-aalu-tikki-burger", name: "Aalu Tikki Burger", category: "Burger", price: 40 },
+  { id: "menu-veggie-tikki-burger", name: "Veggie Tikki Burger", category: "Burger", price: 50 },
+  { id: "menu-aloo-tikki-cheese-burger", name: "Aloo Tikki Cheese Burger", category: "Burger", price: 60 },
+  { id: "menu-veggies-cheese-burger", name: "Veggies Cheese Burger", category: "Burger", price: 70 },
+  { id: "menu-cheese-corn-burger", name: "Cheese Corn Burger", category: "Burger", price: 80 },
+  { id: "menu-double-cheese-burger", name: "Double Cheese Burger", category: "Burger", price: 80 },
+  { id: "menu-spicy-chilli-cheese-burger", name: "Spicy Chilli Cheese Burger", category: "Burger", price: 80 },
+  { id: "menu-paneer-n-corn-burger", name: "Paneer N Corn Burger", category: "Burger", price: 100 },
+  { id: "menu-paneer-tikka-burger", name: "Paneer Tikka Burger", category: "Burger", price: 90 },
+  { id: "menu-double-tikki-burger", name: "Double Tikki Burger", category: "Burger", price: 100 },
+  { id: "menu-peri-peri-fries", name: "Peri Peri Fries", category: "French Fries", price: 80 },
+  { id: "menu-cheese-fries", name: "Cheese Fries", category: "French Fries", price: 100 },
+  { id: "menu-classic-french-fries", name: "Classic French Fries", category: "French Fries", price: 70 },
+  { id: "menu-masala-fries", name: "Masala Fries", category: "French Fries", price: 80 },
+  { id: "menu-strong-coffee", name: "Strong Coffee", category: "Cold Coffee", price: 80 },
+  { id: "menu-classic-coffee", name: "Classic Coffee", category: "Cold Coffee", price: 70 },
+  { id: "menu-mocha-cold-coffee", name: "Mocha Cold Coffee", category: "Cold Coffee", price: 100 },
+  { id: "menu-coffee-with-ice-cream", name: "Coffee with Ice Cream", category: "Cold Coffee", price: 100 },
+  { id: "menu-cheese-garlic-bread", name: "Cheese Garlic Bread", category: "Garlic Bread", price: 70 },
+  { id: "menu-cheese-n-corn-garlic-bread", name: "Cheese n Corn Garlic Bread", category: "Garlic Bread", price: 80 },
+  { id: "menu-chilli-spicy-garlic-bread", name: "Chilli Spicy Garlic Bread", category: "Garlic Bread", price: 90 },
+  { id: "menu-exotic-garlic-bread", name: "Exotic Garlic Bread", category: "Garlic Bread", price: 100 },
+  { id: "menu-classic-maggi", name: "Classic Maggi", category: "Maggi", price: 40 },
+  { id: "menu-double-masala-maggi", name: "Double Masala Maggi", category: "Maggi", price: 50 },
+  { id: "menu-veggies-maggi", name: "Veggies Maggi", category: "Maggi", price: 60 },
+  { id: "menu-hot-spicy-maggi", name: "Hot & Spicy Maggi", category: "Maggi", price: 60 },
+  { id: "menu-cheese-maggi", name: "Cheese Maggi", category: "Maggi", price: 70 },
+  { id: "menu-spicy-cheese-maggi", name: "Spicy Cheese Maggi", category: "Maggi", price: 90 },
+  { id: "menu-cheese-n-corn-maggi", name: "Cheese n Corn Maggi", category: "Maggi", price: 90 },
+  { id: "menu-butter-masala-corn", name: "Butter Masala Corn", category: "Corn & Paneer", price: 50 },
+  { id: "menu-chaat-masala-corn", name: "Chaat Masala Corn", category: "Corn & Paneer", price: 70 },
+  { id: "menu-peri-peri-corn", name: "Peri Peri Corn", category: "Corn & Paneer", price: 60 },
+  { id: "menu-paneer-corn-chaat", name: "Paneer Corn Chaat", category: "Corn & Paneer", price: 100 },
+  { id: "menu-paneer-chilli", name: "Paneer Chilli (Dry/Gravy)", category: "Corn & Paneer", price: 150 },
+  { id: "menu-veggies-classic-sandwich", name: "Veggies Classic Sandwich", category: "Grilled Sandwich", price: 60 },
+  { id: "menu-cheese-veggies-sandwich", name: "Cheese Veggies Sandwich", category: "Grilled Sandwich", price: 70 },
+  { id: "menu-cheese-corn-sandwich", name: "Cheese Corn Sandwich", category: "Grilled Sandwich", price: 80 },
+  { id: "menu-spicy-chilli-cheese-sandwich", name: "Spicy Chilli Cheese Sandwich", category: "Grilled Sandwich", price: 80 },
+  { id: "menu-bombay-masala-sandwich", name: "Bombay Masala Sandwich", category: "Grilled Sandwich", price: 90 },
+  { id: "menu-paneer-tikki-sandwich", name: "Paneer Tikki Sandwich", category: "Grilled Sandwich", price: 90 },
+  { id: "menu-paneer-corn-sandwich", name: "Paneer & Corn Sandwich Sandwich", category: "Grilled Sandwich", price: 110 },
+  { id: "menu-pizza-style-sandwich", name: "Pizza Style Sandwich", category: "Grilled Sandwich", price: 120 },
+  { id: "menu-special-sandwich", name: "Special Sandwich", category: "Grilled Sandwich", price: 150 },
+  { id: "menu-chilli-garlic-poppers", name: "Chilli garlic poppers", category: "Nuggets", price: 70 },
+  { id: "menu-sabudana-vada", name: "Sabudana Vada", category: "Nuggets", price: 60 },
+  { id: "menu-potato-cheese-shots", name: "Potato Cheese Shots", category: "Nuggets", price: 90 },
+  { id: "menu-cheese-cigar-roll", name: "Cheese Cigar Roll", category: "Nuggets", price: 90 },
+  { id: "menu-hara-bhara-kebab", name: "Hara Bhara Kebab", category: "Nuggets", price: 70 },
+  { id: "menu-dabeli", name: "Dabeli", category: "Dabeli", price: 40 },
+  { id: "menu-cheese-dabeli", name: "Cheese Dabeli", category: "Dabeli", price: 60 },
+  { id: "menu-spicy-schezwan-dabeli", name: "Spicy Schezwan Dabeli", category: "Dabeli", price: 50 },
+  { id: "menu-cheese-garlic-dabeli", name: "Cheese Garlic Dabeli", category: "Dabeli", price: 70 },
+  { id: "menu-vanilla-shake", name: "Vanilla Shake", category: "Shakes", price: 60 },
+  { id: "menu-banana-shake", name: "Banana Shake", category: "Shakes", price: 70 },
+  { id: "menu-chocolate-shake", name: "Chocolate Shake", category: "Shakes", price: 80 },
+  { id: "menu-oreo-shake", name: "Oreo Shake", category: "Shakes", price: 80 },
+  { id: "menu-kitkat-shake", name: "Kitkat Shake", category: "Shakes", price: 80 },
+  { id: "menu-bourbon-shake", "name": "Bourbon Shake", category: "Shakes", price: 80 },
+  { id: "menu-strawberry-shake", name: "Strawberry Shake", category: "Shakes", price: 80 },
+  { id: "menu-hot-coffee", name: "Hot Coffee", category: "Hot Beverages", price: 20 },
+  { id: "menu-black-coffee", name: "Black Coffee", category: "Hot Beverages", price: 20 },
+  { id: "menu-hot-chocolate", name: "Hot Chocolate", category: "Hot Beverages", price: 50 },
+  { id: "menu-vada-pav", name: "Vada Pav", category: "Bombay Vada Pav", price: 40 },
+  { id: "menu-spicy-vada-pav", name: "Spicy Vada Pav", category: "Bombay Vada Pav", price: 45 },
+  { id: "menu-cheese-vada-pav", name: "Cheese Vada Pav", category: "Bombay Vada Pav", price: 50 },
+  { id: "menu-the-burger-combo", name: "The Burger Combo", category: "Combos", price: 150 },
+  { id: "menu-the-sandwich-combo", name: "The Sandwich Combo", category: "Combos", price: 200 },
+  { id: "menu-the-pizza-combo", name: "The Pizza Combo", category: "Combos", price: 250 },
 ];
 
 const categoryIcons = {
@@ -104,6 +192,7 @@ const elements = {
   tableRail: $(".table-rail"),
   orderTableSelect: $("#orderTableSelect"),
   orderProducts: $("#orderProducts"),
+  orderItemCategory: $("#orderItemCategory"),
   orderItems: $("#orderItems"),
   orderSubtotal: $("#orderSubtotal"),
   orderDiscount: $("#orderDiscount"),
@@ -123,6 +212,7 @@ let bills = readCollection(STORAGE_KEYS.bills, []);
 let customers = readCollection(STORAGE_KEYS.customers, []);
 let runningOrders = readCollection(STORAGE_KEYS.runningOrders, []);
 let tableNumbers = readTableNumbers();
+let tableQrTokens = readTableQrTokens(tableNumbers);
 let taxRate = readTaxRate();
 let orderCart = new Map();
 let activeRunningFilter = "all";
@@ -133,8 +223,68 @@ let activeOrderMode = "dine-in";
 let activeOrderTable = "";
 let activeOrderKOT = { kotNumber: 0, kotSentItems: [], kotHistory: [] };
 let pendingKOT = null;
+let printerSettingsLoadError = null;
+let printerSettings = readPrinterSettings();
+let availablePrinters = [];
+let activeReceiptBill = null;
+let isPrintingKOT = false;
+let isPrintingReceipt = false;
 let menuImportItems = [];
 let activeCustomerLoyaltyPercent = 0;
+let incomingQrOrders = [];
+let hasFetchedIncomingQrOrders = false;
+const seenIncomingQrOrderIds = new Set();
+let qrOrderAudioContext = null;
+let qrOrderAlertsEnabled = false;
+let localQrBaseUrl = "";
+let qrPollTimer = null;
+let qrConfigSyncTimer = null;
+
+function readPrinterSettings() {
+  try {
+    const saved = localStorage.getItem(PRINTER_SETTINGS_KEY);
+    if (saved === null) return { ...DEFAULT_PRINTER_SETTINGS };
+    const parsed = JSON.parse(saved);
+    const validTransport = ["bluetooth", "ble", "usb", "webusb"].includes(parsed && parsed.transport);
+    const vendorId = parsed && parsed.vendorId;
+    const productId = parsed && parsed.productId;
+    const hasValidUsbIds = Number.isInteger(vendorId) && vendorId >= 0 && vendorId <= 65535 &&
+      Number.isInteger(productId) && productId >= 0 && productId <= 65535;
+    if (!parsed || typeof parsed !== "object" || ![58, 80].includes(Number(parsed.paperWidth)) ||
+        ![150, 180, 205].includes(Number(parsed.density)) ||
+        typeof parsed.name !== "string" || typeof parsed.address !== "string" || !validTransport ||
+        (["usb", "webusb"].includes(parsed.transport) && !hasValidUsbIds) ||
+        (parsed.serialNumber != null && typeof parsed.serialNumber !== "string")) {
+      throw new Error("Saved printer settings have an invalid format.");
+    }
+    return {
+      paperWidth: Number(parsed.paperWidth),
+      density: Number(parsed.density),
+      name: parsed.name,
+      address: parsed.address,
+      transport: parsed.transport,
+      vendorId: hasValidUsbIds ? vendorId : null,
+      productId: hasValidUsbIds ? productId : null,
+      serialNumber: typeof parsed.serialNumber === "string" ? parsed.serialNumber : "",
+    };
+  } catch (error) {
+    printerSettingsLoadError = error;
+    console.error("Could not read saved printer settings.", error);
+    return { ...DEFAULT_PRINTER_SETTINGS };
+  }
+}
+
+function savePrinterSettings() {
+  try {
+    localStorage.setItem(PRINTER_SETTINGS_KEY, JSON.stringify(printerSettings));
+    printerSettingsLoadError = null;
+    return true;
+  } catch (error) {
+    console.error("Could not save printer settings.", error);
+    setPrinterStatus("Printer settings could not be saved on this device. Check local storage access and try again.", true);
+    return false;
+  }
+}
 
 function readCollection(key, fallback) {
   try {
@@ -167,7 +317,7 @@ function readTaxRate() {
 }
 
 function readTableNumbers() {
-  let numbers = [1];
+  let numbers = IS_LOCAL_PREVIEW ? [1, 2, 3, 4] : [1];
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.tables);
     if (stored !== null) {
@@ -190,9 +340,65 @@ function readTableNumbers() {
   return [...new Set(numbers)].sort((a, b) => a - b);
 }
 
+function createTableQrToken() {
+  if (!globalThis.crypto || typeof crypto.randomUUID !== "function") {
+    throw new Error("This browser cannot securely create table QR codes.");
+  }
+  return crypto.randomUUID();
+}
+
+function readTableQrTokens(numbers) {
+  if (!IS_LOCAL_PREVIEW) return {};
+  let tokens = {};
+  try {
+    const stored = localStorage.getItem(TABLE_QR_TOKENS_KEY);
+    if (stored !== null) {
+      const parsed = JSON.parse(stored);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Saved table QR data has an invalid format.");
+      }
+      const entries = Object.entries(parsed);
+      if (entries.some(([number, token]) =>
+        !/^\d+$/.test(number) || !/^[a-zA-Z0-9-]{20,64}$/.test(token))) {
+        throw new Error("Saved table QR data contains an invalid table or token.");
+      }
+      tokens = Object.fromEntries(entries);
+    }
+    for (const number of numbers) {
+      if (!tokens[number]) tokens[number] = createTableQrToken();
+    }
+    localStorage.setItem(TABLE_QR_TOKENS_KEY, JSON.stringify(tokens));
+    return tokens;
+  } catch (error) {
+    showNotice("Could not prepare table QR codes. Check browser storage and reload the local preview.");
+    console.error("Could not read or create table QR tokens.", error);
+    return tokens;
+  }
+}
+
+function ensureTableQrToken(number) {
+  if (!IS_LOCAL_PREVIEW) return "";
+  if (!tableQrTokens[number]) tableQrTokens[number] = createTableQrToken();
+  localStorage.setItem(TABLE_QR_TOKENS_KEY, JSON.stringify(tableQrTokens));
+  return tableQrTokens[number];
+}
+
+function removeTableQrToken(number) {
+  if (!IS_LOCAL_PREVIEW || !tableQrTokens[number]) return;
+  const next = { ...tableQrTokens };
+  delete next[number];
+  localStorage.setItem(TABLE_QR_TOKENS_KEY, JSON.stringify(next));
+  tableQrTokens = next;
+}
+
 function showNotice(message) {
   elements.notice.textContent = message;
   elements.notice.hidden = false;
+}
+
+function setSyncStatus(message) {
+  const status = $("#syncStatus");
+  if (status) status.textContent = message;
 }
 
 function save(key, value) {
@@ -202,6 +408,10 @@ function save(key, value) {
   }
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    saveRemote(key, value);
+    if (IS_LOCAL_PREVIEW && [STORAGE_KEYS.products, STORAGE_KEYS.tables, STORAGE_KEYS.taxRate].includes(key)) {
+      scheduleLocalQrConfigSync();
+    }
     return true;
   } catch (error) {
     showNotice("Could not save. Your browser storage may be full or disabled. Export a backup and try again.");
@@ -219,6 +429,7 @@ function saveBatch(entries) {
   try {
     originalValues = entries.map(({ key }) => localStorage.getItem(key));
     for (const entry of entries) localStorage.setItem(entry.key, JSON.stringify(entry.value));
+    void saveToSupabase(entries);
     return true;
   } catch (error) {
     for (let index = Math.min(entries.length, originalValues.length) - 1; index >= 0; index -= 1) {
@@ -234,6 +445,104 @@ function saveBatch(entries) {
     showNotice("Could not save this update. Existing data was restored where possible; export a backup and check browser storage.");
     console.error("Could not save billing data together:", error);
     return false;
+  }
+}
+
+async function saveToSupabase(entries) {
+  if (!raswantiSupabase) {
+    setSyncStatus(IS_LOCAL_PREVIEW ? "Local preview · isolated" : "Saved on this device");
+    return;
+  }
+  try {
+    const rows = entries.map(({ key, value }) => ({
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    }));
+    const { error } = await raswantiSupabase.from("raswanti_app_state").upsert(rows, { onConflict: "key" });
+    if (error) throw error;
+    setSyncStatus("Cloud sync active");
+  } catch (error) {
+    setSyncStatus("Cloud sync unavailable");
+    console.error("Could not sync billing data to Supabase:", error);
+    showNotice("Saved on this device, but cloud sync failed. Check the internet connection and Supabase setup.");
+  }
+}
+
+function saveRemote(key, value) {
+  void saveToSupabase([{ key, value }]);
+}
+
+const remoteStateKeys = [
+  STORAGE_KEYS.products,
+  STORAGE_KEYS.bills,
+  STORAGE_KEYS.customers,
+  STORAGE_KEYS.taxRate,
+  STORAGE_KEYS.runningOrders,
+  STORAGE_KEYS.tables,
+];
+
+async function syncSupabaseToApp() {
+  if (!raswantiSupabase) {
+    setSyncStatus(IS_LOCAL_PREVIEW ? "Local preview · isolated" : "Saved on this device");
+    if (!IS_LOCAL_PREVIEW) showNotice("Supabase client could not load. Data will remain available in browser storage.");
+    return;
+  }
+  try {
+    const { data, error } = await raswantiSupabase
+      .from("raswanti_app_state")
+      .select("key,value")
+      .in("key", remoteStateKeys);
+    if (error) throw error;
+    setSyncStatus("Cloud sync active");
+
+    const { data: resetData, error: resetError } = await raswantiSupabase
+      .from("raswanti_app_state")
+      .select("value")
+      .eq("key", CSV_RESET_KEY)
+      .maybeSingle();
+    if (resetError) throw resetError;
+
+    if (!resetData || resetData.value !== CSV_RESET_VERSION) {
+      const resetEntries = [
+        { key: STORAGE_KEYS.products, value: starterProducts },
+        { key: STORAGE_KEYS.bills, value: [] },
+        { key: STORAGE_KEYS.customers, value: [] },
+        { key: STORAGE_KEYS.taxRate, value: 0 },
+        { key: STORAGE_KEYS.runningOrders, value: [] },
+        { key: STORAGE_KEYS.tables, value: [1] },
+        { key: CSV_RESET_KEY, value: CSV_RESET_VERSION },
+      ];
+      await saveToSupabase(resetEntries);
+      for (const entry of resetEntries) {
+        localStorage.setItem(entry.key, typeof entry.value === "string" ? JSON.stringify(entry.value) : JSON.stringify(entry.value));
+      }
+      products = starterProducts.map((entry) => ({ ...entry }));
+      bills = [];
+      customers = [];
+      runningOrders = [];
+      tableNumbers = [1];
+      taxRate = 0;
+      return;
+    }
+
+    const remote = new Map(data.map((row) => [row.key, row.value]));
+    for (const key of remoteStateKeys) {
+      if (!remote.has(key)) continue;
+      const value = remote.get(key);
+      localStorage.setItem(key, typeof value === "string" ? JSON.stringify(value) : JSON.stringify(value));
+    }
+
+    products = readCollection(STORAGE_KEYS.products, starterProducts);
+    bills = readCollection(STORAGE_KEYS.bills, []);
+    customers = readCollection(STORAGE_KEYS.customers, []);
+    runningOrders = readCollection(STORAGE_KEYS.runningOrders, []);
+    tableNumbers = readTableNumbers();
+    taxRate = readTaxRate();
+  } catch (error) {
+    setSyncStatus("Cloud sync unavailable");
+    console.error("Could not load billing data from Supabase:", error);
+    showNotice("Using browser data because cloud sync could not connect. Complete Supabase setup, then refresh.");
   }
 }
 
@@ -710,13 +1019,17 @@ function renderProductRows() {
 
 function renderBills() {
   const query = elements.billSearch.value.trim().toLocaleLowerCase();
+  const typeFilter = $("#billOrderTypeFilter").value || "all";
   const matches = [...bills].reverse().filter((bill) =>
-    `${bill.invoiceNumber} ${bill.customer || ""} ${bill.paymentMethod}`.toLocaleLowerCase().includes(query),
+    `${bill.invoiceNumber} ${bill.customer || ""} ${bill.paymentMethod} ${window.RaswantiOrderReporting.getOrderTypeLabel(window.RaswantiOrderReporting.getOrderType(bill))}`
+      .toLocaleLowerCase().includes(query) &&
+    (typeFilter === "all" || window.RaswantiOrderReporting.getOrderType(bill) === typeFilter),
   );
   elements.billRows.innerHTML = matches.map((bill) => `
     <tr>
       <td><strong>${escapeHtml(bill.invoiceNumber)}</strong></td>
       <td>${escapeHtml(new Date(bill.createdAt).toLocaleString("en-IN"))}</td>
+      <td><span class="order-mode-pill">${escapeHtml(window.RaswantiOrderReporting.getOrderTypeLabel(window.RaswantiOrderReporting.getOrderType(bill)))}</span></td>
       <td>${escapeHtml(bill.customer || "Walk-in")}</td>
       <td>${escapeHtml(bill.paymentMethod)}</td>
       <td class="align-right"><strong>${money(bill.total)}</strong></td>
@@ -724,6 +1037,22 @@ function renderBills() {
     </tr>
   `).join("");
   elements.emptyBills.hidden = matches.length > 0;
+  renderOrderTypeSummary();
+}
+
+function renderOrderTypeSummary() {
+  const summary = window.RaswantiOrderReporting.summarizeBillsByOrderType(bills);
+  const types = ["dine-in", "takeaway", "delivery", "counter", "unrecorded"];
+  $("#orderTypeRows").innerHTML = types.map((type) => {
+    const totals = summary[type];
+    if (!totals.orders) return "";
+    return `<tr>
+      <td><span class="order-mode-pill">${escapeHtml(window.RaswantiOrderReporting.getOrderTypeLabel(type))}</span></td>
+      <td>${totals.orders}</td>
+      <td>${totals.items}</td>
+      <td class="align-right"><strong>${money(totals.sales)}</strong></td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="4" class="no-data">No completed bills yet.</td></tr>`;
 }
 
 function deleteBill(billId) {
@@ -745,8 +1074,10 @@ function renderOrderCustomers() {
   const savedCustomers = customers.filter((customer) =>
     customer && typeof customer === "object" && customer.id && customer.phone);
   const savedNames = new Set(savedCustomers.map((customer) => String(customer.name || "")));
-  const legacyNames = [...new Set(bills.map((bill) => bill.customer)
-    .filter((name) => typeof name === "string" && name && name !== "Walk-in" && !savedNames.has(name)))];
+  const legacyNames = [...new Set([
+    ...bills.map((bill) => bill.customer),
+    ...runningOrders.map((order) => order && order.customer),
+  ])].filter((name) => typeof name === "string" && name && name !== "Walk-in" && !savedNames.has(name));
   const options = [
     '<option value="">Select Customer</option>',
     '<option value="Walk-in">Walk-in</option>',
@@ -842,6 +1173,7 @@ function renderAll() {
   renderBills();
   renderOrderCustomers();
   renderDashboard();
+  renderIncomingQrOrders();
 }
 
 function renderDashboard() {
@@ -983,14 +1315,25 @@ function renderRunningOrders() {
 }
 
 function renderOrderProducts() {
+  const categorySelect = elements.orderItemCategory;
+  const selectedCategory = categorySelect.value;
+  const categories = [...new Set(products.map((product) => String(product.category || "Other").trim() || "Other"))]
+    .sort((left, right) => left.localeCompare(right));
+  categorySelect.innerHTML = `<option value="">All categories</option>${categories.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}`;
+  categorySelect.value = categories.includes(selectedCategory) ? selectedCategory : "";
+  const category = categorySelect.value;
   const query = ($("#orderItemSearch").value || "").trim().toLocaleLowerCase();
-  const matches = products.filter((product) => `${product.name} ${product.category}`.toLocaleLowerCase().includes(query));
-  elements.orderProducts.innerHTML = matches.map((product) => `
+  const matches = products.filter((product) => {
+    const productCategory = String(product.category || "Other").trim() || "Other";
+    return (!category || productCategory === category) &&
+      `${product.name} ${productCategory}`.toLocaleLowerCase().includes(query);
+  });
+  elements.orderProducts.innerHTML = matches.length ? matches.map((product) => `
     <button class="order-product-card" type="button" data-order-add-product="${escapeHtml(product.id)}">
       <span class="order-product-icon">${categoryIcons[(product.category || "").toLocaleLowerCase()] || "🍽"}</span>
       <strong>${escapeHtml(product.name)}</strong>
       <span>${money(product.price)}</span>
-    </button>`).join("");
+    </button>`).join("") : `<p class="order-products-empty" role="status">No items match. Clear the search or choose another category.</p>`;
 }
 
 function renderTableControls(selectedTable = "") {
@@ -1005,6 +1348,318 @@ function renderTableControls(selectedTable = "") {
     <button class="table-add" type="button" id="addTableButton" aria-label="Add table">＋</button>`;
   elements.orderTableSelect.innerHTML = `<option value="">Select Table</option>${tableNumbers.map((number) => `<option value="${number}">Table ${number}</option>`).join("")}`;
   elements.orderTableSelect.value = selected;
+}
+
+async function localQrRequest(path, options) {
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "The local QR preview request failed.");
+  return result;
+}
+
+function queueLocalQrConfigSync() {
+  if (!IS_LOCAL_PREVIEW) return;
+  clearTimeout(qrConfigSyncTimer);
+  qrConfigSyncTimer = setTimeout(() => void syncLocalQrConfig(), 150);
+}
+
+async function syncLocalQrConfig() {
+  if (!IS_LOCAL_PREVIEW) return;
+  try {
+    const config = {
+      tables: tableNumbers.map((number) => ({ number, token: ensureTableQrToken(number) })),
+      products: products.map(({ id, name, category, price }) => ({ id, name, category, price })),
+      taxRate,
+    };
+    const result = await localQrRequest("/api/qr/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
+    });
+    const previewInfo = await localQrRequest("/api/qr/preview-info");
+    const isLoopback = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    localQrBaseUrl = isLoopback ? previewInfo.networkUrl || window.location.origin : window.location.origin;
+    $("#qrPreviewStatus").textContent = `${result.tables} table QR codes are ready. ${localQrBaseUrl ? `Phone preview: ${localQrBaseUrl}` : "Orders stay on this local preview server."}`;
+    $("#qrPreviewStatus").classList.remove("is-error");
+    void renderTableQrCodes();
+  } catch (error) {
+    console.error("Could not sync the local QR menu and tables.", error);
+    $("#qrPreviewStatus").textContent = error && error.message
+      ? error.message
+      : "Could not connect to the local QR preview server.";
+    $("#qrPreviewStatus").classList.add("is-error");
+  }
+}
+
+function renderTableQrCodes() {
+  const container = $("#qrTableCodes");
+  if (!container || !IS_LOCAL_PREVIEW) return;
+  if (!window.RaswantiQRCode) {
+    $("#qrPreviewStatus").textContent = "QR code generator did not load. Restart the local preview after running npm run check.";
+    $("#qrPreviewStatus").classList.add("is-error");
+    return;
+  }
+  container.innerHTML = tableNumbers.map((number) => {
+    const token = ensureTableQrToken(number);
+    const target = new URL("./order.html", localQrBaseUrl || window.location.href);
+    target.searchParams.set("token", token);
+    return `<article class="qr-table-code">
+      <strong>Table ${number}</strong>
+      <canvas data-qr-table="${number}" aria-label="QR code for Table ${number}"></canvas>
+      <a href="${escapeHtml(target.toString())}" target="_blank" rel="noopener">Open test menu</a>
+    </article>`;
+  }).join("");
+  for (const number of tableNumbers) {
+    const token = tableQrTokens[number];
+    const target = new URL("./order.html", localQrBaseUrl || window.location.href);
+    target.searchParams.set("token", token);
+    const canvas = container.querySelector(`[data-qr-table="${number}"]`);
+    void window.RaswantiQRCode.toCanvas(canvas, target.toString(), {
+      errorCorrectionLevel: "M",
+      margin: 1,
+      width: 160,
+    }).catch((error) => {
+      console.error(`Could not render the QR code for Table ${number}.`, error);
+      $("#qrPreviewStatus").textContent = `Could not render the QR code for Table ${number}.`;
+      $("#qrPreviewStatus").classList.add("is-error");
+    });
+  }
+}
+
+function printTableQrCodes() {
+  if (!IS_LOCAL_PREVIEW) return;
+  const target = new URL("./print-qrs.html", window.location.href);
+  if (localQrBaseUrl) target.searchParams.set("base", localQrBaseUrl);
+  target.searchParams.set("tables", JSON.stringify(tableNumbers.map((number) => ({
+    number,
+    token: ensureTableQrToken(number),
+  }))));
+  const printWindow = window.open(target.toString(), "_blank", "noopener");
+  if (!printWindow) notify("Allow pop-ups to open the printable table QR sheet.");
+}
+
+function renderQrOrderAlertControls() {
+  const toggle = $("#qrOrderSoundToggle");
+  const test = $("#qrOrderSoundTest");
+  if (!toggle || !test) return;
+  toggle.textContent = qrOrderAlertsEnabled ? "Turn sound alerts off" : "Enable sound alerts";
+  toggle.setAttribute("aria-pressed", String(qrOrderAlertsEnabled));
+  test.disabled = !qrOrderAlertsEnabled;
+}
+
+async function playQrOrderAlert() {
+  if (!qrOrderAlertsEnabled || !qrOrderAudioContext) return false;
+  try {
+    if (qrOrderAudioContext.state !== "running") await qrOrderAudioContext.resume();
+    if (qrOrderAudioContext.state !== "running") throw new Error("Audio is paused by the browser.");
+
+    const notes = [880, 1174, 880, 1174, 880, 1174];
+    const startTime = qrOrderAudioContext.currentTime + 0.03;
+    notes.forEach((frequency, index) => {
+      const start = startTime + index * 0.34;
+      const oscillator = qrOrderAudioContext.createOscillator();
+      const volume = qrOrderAudioContext.createGain();
+      oscillator.type = "square";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      volume.gain.setValueAtTime(0.0001, start);
+      volume.gain.exponentialRampToValueAtTime(0.78, start + 0.02);
+      volume.gain.setValueAtTime(0.78, start + 0.18);
+      volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.26);
+      oscillator.connect(volume);
+      volume.connect(qrOrderAudioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.27);
+    });
+    if (typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate([240, 100, 240, 100, 420]);
+      } catch (error) {
+        console.warn("Could not vibrate for the QR order alert.", error);
+      }
+    }
+    return true;
+  } catch (error) {
+    console.error("Could not play the QR order alert sound.", error);
+    qrOrderAlertsEnabled = false;
+    renderQrOrderAlertControls();
+    $("#qrOrderSoundStatus").textContent = "Sound could not play. Tap Enable sound alerts again and check this device's volume.";
+    return false;
+  }
+}
+
+async function toggleQrOrderAlerts() {
+  if (qrOrderAlertsEnabled) {
+    qrOrderAlertsEnabled = false;
+    renderQrOrderAlertControls();
+    $("#qrOrderSoundStatus").textContent = "Sound alerts are off on this staff device.";
+    if (typeof navigator.vibrate === "function") navigator.vibrate(0);
+    return;
+  }
+
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    $("#qrOrderSoundStatus").textContent = "This browser does not support sound alerts. Use the Android app or a current browser.";
+    return;
+  }
+  try {
+    if (!qrOrderAudioContext) qrOrderAudioContext = new AudioContextConstructor();
+    if (qrOrderAudioContext.state !== "running") await qrOrderAudioContext.resume();
+    if (qrOrderAudioContext.state !== "running") throw new Error("The browser kept audio paused.");
+    qrOrderAlertsEnabled = true;
+    renderQrOrderAlertControls();
+    const played = await playQrOrderAlert();
+    if (played) $("#qrOrderSoundStatus").textContent = "Sound alerts are on. Test the chime and raise device media volume before service.";
+  } catch (error) {
+    console.error("Could not enable QR order sound alerts.", error);
+    qrOrderAlertsEnabled = false;
+    renderQrOrderAlertControls();
+    $("#qrOrderSoundStatus").textContent = "Could not enable sound. Check browser audio permissions and device volume, then try again.";
+  }
+}
+
+async function testQrOrderAlert() {
+  const played = await playQrOrderAlert();
+  if (played) $("#qrOrderSoundStatus").textContent = "Test chime played. Raise device media volume if it is not loud enough.";
+}
+
+function renderIncomingQrOrders() {
+  const panel = $("#qrIncomingPanel");
+  if (!panel) return;
+  panel.hidden = !IS_LOCAL_PREVIEW;
+  $("#qrIncomingCount").textContent = String(incomingQrOrders.length);
+  $("#qrIncomingStatus").textContent = incomingQrOrders.length
+    ? `${incomingQrOrders.length} order${incomingQrOrders.length === 1 ? "" : "s"} waiting for staff review.`
+    : "No new table orders.";
+  if (incomingQrOrders.length) $("#qrIncomingStatus").classList.remove("is-error");
+  $("#qrIncomingOrders").innerHTML = incomingQrOrders.map((order) => `
+    <article class="qr-incoming-card">
+      <div class="qr-incoming-card-head"><strong>Table ${Number(order.table)} · Order #${Number(order.number)}</strong><time>${escapeHtml(new Date(order.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }))}</time></div>
+      <p>${escapeHtml(order.customer || "Guest")} · ${money(order.total)}</p>
+      <ul>${order.items.map((item) => `<li>${escapeHtml(item.name)} × ${Number(item.quantity)}</li>`).join("")}</ul>
+      ${order.note ? `<p><strong>Note:</strong> ${escapeHtml(order.note)}</p>` : ""}
+      <div class="qr-incoming-actions">
+        <button class="button button-primary" type="button" data-qr-order-accept="${escapeHtml(order.id)}">Accept &amp; review</button>
+        <button class="button button-outline" type="button" data-qr-order-reject="${escapeHtml(order.id)}">Reject</button>
+      </div>
+    </article>`).join("");
+}
+
+async function refreshLocalQrOrders() {
+  if (!IS_LOCAL_PREVIEW) return;
+  try {
+    const result = await localQrRequest("/api/qr/orders");
+    const orders = Array.isArray(result.orders) ? result.orders : [];
+    const newOrders = hasFetchedIncomingQrOrders
+      ? orders.filter((order) => !seenIncomingQrOrderIds.has(order.id))
+      : [];
+    orders.forEach((order) => seenIncomingQrOrderIds.add(order.id));
+    hasFetchedIncomingQrOrders = true;
+    incomingQrOrders = orders;
+    if (newOrders.length) {
+      if (qrOrderAlertsEnabled) {
+        $("#qrOrderSoundStatus").textContent = `Alerting for ${newOrders.length} new QR order${newOrders.length === 1 ? "" : "s"}.`;
+        void playQrOrderAlert();
+      } else $("#qrOrderSoundStatus").textContent = `${newOrders.length} new QR order${newOrders.length === 1 ? "" : "s"} received. Enable sound alerts on this staff device.`;
+    }
+    renderIncomingQrOrders();
+  } catch (error) {
+    $("#qrIncomingStatus").textContent = error && error.message
+      ? error.message
+      : "The local QR order server is unavailable.";
+    $("#qrIncomingStatus").classList.add("is-error");
+  }
+}
+
+function mergeQrOrderIntoRunningOrders(qrOrder) {
+  const tableOrders = getOrdersForTable(qrOrder.table);
+  const alreadyAdded = runningOrders.find((entry) =>
+    entry && Array.isArray(entry.qrOrderIds) && entry.qrOrderIds.includes(qrOrder.id));
+  if (alreadyAdded) return alreadyAdded;
+
+  const primary = tableOrders[0] || {};
+  const itemsById = new Map();
+  for (const item of [...tableOrders.flatMap((entry) => entry.items || []), ...qrOrder.items]) {
+    const key = String(item.id || item.name);
+    const current = itemsById.get(key);
+    itemsById.set(key, current
+      ? { ...current, quantity: Number(current.quantity) + Number(item.quantity) }
+      : { ...item, id: key });
+  }
+  const items = [...itemsById.values()];
+  const appliedTaxRate = Number.isFinite(Number(primary.taxRate)) ? Number(primary.taxRate) : Number(qrOrder.taxRate) || taxRate;
+  const discount = Number(primary.discount) || 0;
+  const serviceCharge = Number(primary.serviceCharge) || 0;
+  const loyaltyDiscountPercent = Number(primary.loyaltyDiscountPercent) || 0;
+  const amounts = getOrderAmounts(items, appliedTaxRate, discount, serviceCharge, loyaltyDiscountPercent);
+  const existingQrIds = tableOrders.flatMap((entry) => Array.isArray(entry.qrOrderIds) ? entry.qrOrderIds : []);
+  const merged = {
+    ...primary,
+    id: primary.id || (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`),
+    number: primary.number || runningOrders.reduce((highest, entry) => Math.max(highest, Number(entry.number) || 0), 0) + 1,
+    createdAt: primary.createdAt || qrOrder.createdAt,
+    mode: "dine-in",
+    modeLabel: "Dine-in",
+    table: String(qrOrder.table),
+    customer: primary.customer || qrOrder.customer || "",
+    customerId: primary.customerId || "",
+    note: [primary.note, qrOrder.note].filter(Boolean).join("; ").slice(0, 600),
+    paymentMethod: primary.paymentMethod || "Cash",
+    items,
+    subtotal: amounts.subtotal,
+    discount: amounts.manualDiscount,
+    loyaltyDiscount: amounts.loyaltyDiscount,
+    loyaltyDiscountPercent,
+    serviceCharge: amounts.serviceCharge,
+    taxRate: appliedTaxRate,
+    tax: amounts.tax,
+    total: amounts.total,
+    kotNumber: Number(primary.kotNumber) || 0,
+    kotSentItems: Array.isArray(primary.kotSentItems) ? primary.kotSentItems : [],
+    kotHistory: Array.isArray(primary.kotHistory) ? primary.kotHistory : [],
+    qrOrderIds: [...new Set([...existingQrIds, qrOrder.id])],
+  };
+  const tableIds = new Set(tableOrders.map((entry) => entry.id));
+  const nextOrders = runningOrders.filter((entry) => !entry || !tableIds.has(entry.id));
+  nextOrders.push(merged);
+  if (!save(STORAGE_KEYS.runningOrders, nextOrders)) return null;
+  runningOrders = nextOrders;
+  renderOrderCustomers();
+  renderTableControls(activeOrderTable);
+  renderRunningOrders();
+  renderDashboard();
+  return merged;
+}
+
+async function handleLocalQrOrder(orderId, status) {
+  const qrOrder = incomingQrOrders.find((entry) => entry.id === orderId);
+  if (!qrOrder) return;
+  try {
+    let mergedOrder = null;
+    if (status === "accepted") {
+      mergedOrder = mergeQrOrderIntoRunningOrders(qrOrder);
+      if (!mergedOrder) return;
+    }
+    const result = await localQrRequest(`/api/qr/orders/${encodeURIComponent(orderId)}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    incomingQrOrders = incomingQrOrders.filter((entry) => entry.id !== orderId);
+    renderIncomingQrOrders();
+    if (status === "accepted") {
+      activeRunningFilter = "dine-in";
+      document.querySelectorAll("[data-running-filter]").forEach((button) =>
+        button.classList.toggle("active", button.dataset.runningFilter === activeRunningFilter));
+      setView("running");
+      openRunningOrderDialog(mergedOrder);
+      openKOTPreview();
+      notify(`QR order ${result.order.number} accepted. Review the ticket before sending it to the kitchen.`);
+    } else notify(`QR order ${result.order.number} rejected.`);
+  } catch (error) {
+    console.error(`Could not ${status} QR order ${orderId}.`, error);
+    $("#qrIncomingStatus").textContent = error && error.message ? error.message : `Could not ${status} the QR order.`;
+    $("#qrIncomingStatus").classList.add("is-error");
+  }
 }
 
 function updateOrderModeFields() {
@@ -1077,6 +1732,7 @@ function loadOrderIntoForm(order) {
   };
   elements.orderDiscount.value = String(Math.max(Number(order && order.discount) || 0, 0));
   elements.orderServiceCharge.value = String(Math.max(Number(order && order.serviceCharge) || 0, 0));
+  $("#orderNote").value = order && typeof order.note === "string" ? order.note : "";
   const savedCustomer = customers.find((customer) =>
     customer && (customer.id === (order && order.customerId) || (order && order.customer && customer.name === order.customer)));
   $("#orderCustomerSelect").value = savedCustomer
@@ -1185,7 +1841,10 @@ function switchOrderMode(mode) {
 }
 
 function openRunningOrderDialog(order) {
-  activeOrderMode = order && order.mode ? order.mode : "dine-in";
+  const defaultMode = ["dine-in", "takeaway", "delivery"].includes(activeRunningFilter)
+    ? activeRunningFilter
+    : "dine-in";
+  activeOrderMode = order ? order.mode || "dine-in" : defaultMode;
   const selectedTable = activeOrderMode === "dine-in" ? (order ? order.table || "" : tableNumbers[0] || "") : "";
   if (activeOrderMode === "dine-in" && selectedTable) loadTableOrder(selectedTable);
   else if (order) {
@@ -1201,6 +1860,7 @@ function openRunningOrderDialog(order) {
   document.querySelectorAll("[data-order-mode]").forEach((button) => button.classList.toggle("active", button.dataset.orderMode === activeOrderMode));
   updateOrderModeFields();
   $("#orderItemSearch").value = "";
+  elements.orderItemCategory.value = "";
   $("#orderPaymentDetails").hidden = false;
   $("#paymentSummaryToggle").setAttribute("aria-expanded", "true");
   renderOrderProducts();
@@ -1211,9 +1871,17 @@ function openRunningOrderDialog(order) {
 function addTable() {
   let nextTable = 1;
   while (tableNumbers.includes(nextTable)) nextTable += 1;
+  try {
+    ensureTableQrToken(nextTable);
+  } catch (error) {
+    console.error("Could not create a QR code for the new table.", error);
+    notify(error && error.message ? error.message : "Could not create a QR code for the new table.");
+    return;
+  }
   const nextTables = [...tableNumbers, nextTable].sort((a, b) => a - b);
   if (!save(STORAGE_KEYS.tables, nextTables)) return;
   tableNumbers = nextTables;
+  renderTableQrCodes();
   renderTableControls(activeOrderTable);
   if (activeOrderMode === "dine-in") switchOrderTable(String(nextTable));
   else updateOrderModeFields();
@@ -1249,6 +1917,7 @@ function makeBill() {
     id: globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     invoiceNumber: getInvoiceNumber(createdAt),
     createdAt,
+    orderMode: "counter",
     customer: elements.customer.value.trim(),
     paymentMethod: elements.paymentMethod.value,
     items: [...cart.values()].map((item) => ({
@@ -1290,7 +1959,11 @@ function receiptMarkup(bill) {
       <div class="receipt-line receipt-grand"><span>Total</span><span>${money(bill.total)}</span></div>
       <div class="receipt-line"><span>Paid by</span><span>${escapeHtml(bill.paymentMethod)}</span></div>
     </div>
-    <div class="receipt-thanks">Have a sweet day!</div>`;
+    <div class="receipt-thanks">Have a sweet day!</div>
+    <div class="receipt-payment">
+      <span>Scan to Pay</span>
+      <img src="assets/QR.jpg" alt="Paytm UPI QR code for paytm.s4hbwbd@pty" />
+    </div>`;
 }
 
 function showBill(bill) {
@@ -1298,6 +1971,7 @@ function showBill(bill) {
     notify("That bill could not be found.");
     return;
   }
+  activeReceiptBill = bill;
   elements.receiptContent.innerHTML = receiptMarkup(bill);
   elements.receiptDialog.showModal();
 }
@@ -1458,6 +2132,7 @@ function openKOTPreview() {
       <div class="kot-line"><span>Order</span><strong>${escapeHtml(ticketLabel)}</strong></div>
       ${reprint ? '<div class="kot-line kot-void"><span>REPRINT</span><span></span></div>' : ""}
       <div class="kot-line"><span>Customer</span><span>${escapeHtml(order.customer || "Walk-in")}</span></div>
+      ${order.note ? `<div class="kot-line"><span>Note</span><span>${escapeHtml(order.note)}</span></div>` : ""}
       <div class="kot-line"><span>Time</span><span>${escapeHtml(new Date(createdAt).toLocaleString("en-IN"))}</span></div>
     </div>
     <div class="kot-lines">${ticketItems.map((item) => `
@@ -1468,28 +2143,38 @@ function openKOTPreview() {
   elements.kotDialog.showModal();
 }
 
-function printPendingKOT() {
+async function printPendingKOT() {
+  if (isPrintingKOT) return;
   if (!pendingKOT) {
     notify("Prepare the kitchen ticket again before printing.");
     return;
   }
-  const { order, number, createdAt, changes, nextSentItems, reprint } = pendingKOT;
-  if (reprint) {
+  isPrintingKOT = true;
+  $("#printKotButton").disabled = true;
+  try {
+    const ticket = pendingKOT;
+    if (!ticket.reprint) {
+      const savedOrder = {
+        ...ticket.order,
+        kotNumber: ticket.number,
+        kotSentItems: ticket.nextSentItems,
+        kotHistory: [...(ticket.order.kotHistory || []), { number: ticket.number, createdAt: ticket.createdAt, items: ticket.changes }].slice(-50),
+      };
+      if (!persistOrderSnapshot(savedOrder)) return;
+      pendingKOT = { ...ticket, reprint: true, nextSentItems: null };
+    }
+    const printed = await printKotTicket(ticket);
+    if (!printed) {
+      pendingKOT = { ...ticket, reprint: true, nextSentItems: null };
+      $("#printKotButton").textContent = "Retry KOT";
+      return;
+    }
     pendingKOT = null;
-    window.print();
     elements.kotDialog.close();
-    return;
+  } finally {
+    isPrintingKOT = false;
+    $("#printKotButton").disabled = false;
   }
-  const savedOrder = {
-    ...order,
-    kotNumber: number,
-    kotSentItems: nextSentItems,
-    kotHistory: [...(order.kotHistory || []), { number, createdAt, items: changes }].slice(-50),
-  };
-  if (!persistOrderSnapshot(savedOrder)) return;
-  pendingKOT = null;
-  window.print();
-  elements.kotDialog.close();
 }
 
 function makeRunningOrder() {
@@ -1524,6 +2209,7 @@ function makeRunningOrder() {
     table: mode === "dine-in" ? activeOrderTable : "",
     customer: customerName,
     customerId: selectedCustomer ? selectedCustomer.id : "",
+    note: $("#orderNote").value.trim(),
     paymentMethod: $("#orderPaymentMethod").value,
     items,
     subtotal: amounts.subtotal,
@@ -1537,6 +2223,7 @@ function makeRunningOrder() {
     kotNumber: activeOrderKOT.kotNumber,
     kotSentItems: activeOrderKOT.kotSentItems,
     kotHistory: activeOrderKOT.kotHistory,
+    qrOrderIds: Array.isArray(existingOrder && existingOrder.qrOrderIds) ? existingOrder.qrOrderIds : [],
   };
 }
 
@@ -1576,6 +2263,7 @@ function completeRunningOrder(orderId, printReceipt) {
     id: globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     invoiceNumber: getInvoiceNumber(createdAt),
     createdAt,
+    orderMode: ["dine-in", "takeaway", "delivery"].includes(order.mode) ? order.mode : "counter",
     customer: order.customer || (order.table ? `Table ${order.table}` : "Walk-in"),
     customerId: order.customerId || "",
     paymentMethod: order.paymentMethod || "Cash",
@@ -1601,7 +2289,404 @@ function completeRunningOrder(orderId, printReceipt) {
   setView("bills");
   editingRunningOrderId = "";
   showBill(bill);
-  if (printReceipt) setTimeout(() => window.print(), 100);
+  if (printReceipt) setTimeout(() => printBill(bill), 100);
+}
+
+function getThermalPrinter() {
+  return window.RaswantiThermalPrinter && window.RaswantiThermalPrinter.ThermalPrinter;
+}
+
+function canUseWebUSB() {
+  return Boolean(window.isSecureContext && navigator.usb && typeof navigator.usb.requestDevice === "function");
+}
+
+function hasSavedPrinter() {
+  if (printerSettings.transport === "usb" || printerSettings.transport === "webusb") {
+    return Number.isInteger(printerSettings.vendorId) && Number.isInteger(printerSettings.productId);
+  }
+  return Boolean(printerSettings.address);
+}
+
+function hasConfiguredDirectPrinter() {
+  if (!window.RaswantiThermalPrint || !hasSavedPrinter()) return false;
+  if (printerSettings.transport === "webusb") return canUseWebUSB();
+  return Boolean(getThermalPrinter());
+}
+
+function setPrinterStatus(message, isError = false) {
+  const status = $("#printerStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("is-error", isError);
+}
+
+function renderPrinterSettings(preserveStatus = false) {
+  const plugin = getThermalPrinter();
+  const webUSB = canUseWebUSB();
+  const paperWidth = $("#printerPaperWidth");
+  const density = $("#printerDensity");
+  const deviceSelect = $("#printerDeviceSelect");
+  if (!paperWidth || !density || !deviceSelect) return;
+  paperWidth.value = String(printerSettings.paperWidth);
+  density.value = String(printerSettings.density);
+  deviceSelect.replaceChildren(new Option("Choose a printer", ""));
+  availablePrinters.forEach((device, index) => {
+    const transport = device.transport === "ble" || device.kind === "le" ? "ble" : device.transport;
+    const type = {
+      ble: "BLE",
+      bluetooth: "Bluetooth SPP",
+      usb: "USB",
+      webusb: "USB",
+    }[transport] || "Printer";
+    deviceSelect.add(new Option(`${device.name || "Unnamed printer"} (${type})`, String(index)));
+  });
+  deviceSelect.disabled = (!plugin && !webUSB) || availablePrinters.length === 0;
+  $("#refreshPrintersButton").disabled = !plugin;
+  $("#scanBlePrintersButton").disabled = !plugin;
+  $("#findUsbPrintersButton").disabled = !plugin && !webUSB;
+  $("#savePrinterButton").disabled = (!plugin && !webUSB) || availablePrinters.length === 0 || !deviceSelect.value;
+  $("#testPrinterButton").disabled = !hasConfiguredDirectPrinter();
+  $("#removePrinterButton").hidden = !hasSavedPrinter();
+  paperWidth.disabled = !plugin && !webUSB;
+  density.disabled = !plugin && !webUSB;
+
+  if (!preserveStatus) {
+    if (printerSettingsLoadError) {
+      setPrinterStatus("Saved printer settings could not be read. Choose a printer again and save its settings.", true);
+    } else if (hasSavedPrinter() && hasConfiguredDirectPrinter()) {
+      const type = {
+        ble: "BLE",
+        bluetooth: "Bluetooth SPP",
+        usb: "Android USB",
+        webusb: "WebUSB",
+      }[printerSettings.transport];
+      setPrinterStatus(`Selected: ${printerSettings.name} (${type}). Run a test print to check the connection.`);
+    } else if (printerSettings.transport === "webusb" && !webUSB) {
+      setPrinterStatus("This browser cannot access the saved USB printer. Use HTTPS in a WebUSB-capable browser or print through Android.");
+    } else if (hasSavedPrinter() && printerSettings.transport !== "webusb" && !plugin) {
+      setPrinterStatus("The saved Android printer can only print from the Android app. Configure a separate USB printer for this browser.");
+    } else if (plugin) {
+      setPrinterStatus("Android USB access is granted during setup and may be requested again after reconnecting the printer. Bluetooth printers can be paired or scanned here.");
+    } else if (webUSB) {
+      setPrinterStatus("USB printing is supported in this secure browser. Connect a printer here and approve its one-time device selection; later tickets print directly.");
+    } else {
+      setPrinterStatus("USB printing from the website needs HTTPS and WebUSB (Chrome or Edge). Use the Android app or the system print dialog in unsupported browsers.");
+    }
+  }
+}
+
+function persistPrinterSettings() {
+  if (!savePrinterSettings()) return false;
+  renderPrinterSettings();
+  return true;
+}
+
+function printerErrorMessage(error, action) {
+  const code = error && error.code;
+  const isUsb = printerSettings.transport === "usb" || printerSettings.transport === "webusb";
+  if (isUsb && (code === "permission_denied" || ["NotAllowedError", "SecurityError"].includes(error && error.name))) {
+    return "USB access was denied. Reconnect the printer from More and approve access once during setup.";
+  }
+  if (code === "permission_denied") return "Bluetooth permission was denied. Allow Nearby devices in Android app permissions, then try again.";
+  if (code === "not_found") return isUsb
+    ? "USB printer not found. Check its cable and connection, then reconnect it from More."
+    : "Printer not found. Check that it is powered on and paired, then select it again.";
+  if (code === "connect_failed") return isUsb
+    ? "Could not open the USB printer. Check its cable and supported USB print mode."
+    : "Could not connect to the printer. Check its power, Bluetooth pairing, and supported print mode.";
+  if (code === "write_failed") return isUsb
+    ? "The USB connection dropped while sending the ticket. Check the cable and printer, then retry."
+    : "The printer connection dropped while sending the ticket. Check paper and Bluetooth, then retry.";
+  if (code === "unavailable") return isUsb ? "USB printing is unavailable on this device." : "Bluetooth printing is unavailable on this device.";
+  return `${action} failed: ${error && error.message ? error.message : "Unknown printer error."}`;
+}
+
+async function listPairedPrinters() {
+  const plugin = getThermalPrinter();
+  if (!plugin) return;
+  $("#refreshPrintersButton").disabled = true;
+  setPrinterStatus("Looking for paired Bluetooth printers…");
+  try {
+    const result = await plugin.list({ transport: "bluetooth" });
+    availablePrinters = result.devices || [];
+    renderPrinterSettings(true);
+    setPrinterStatus(availablePrinters.length
+      ? `Found ${availablePrinters.length} paired printer${availablePrinters.length === 1 ? "" : "s"}. Choose one, then tap Use this printer.`
+      : "No paired Bluetooth printers found. Pair the printer in Android Bluetooth settings, then try again.");
+  } catch (error) {
+    console.error("Could not list paired Bluetooth printers.", error);
+    setPrinterStatus(printerErrorMessage(error, "Finding printers"), true);
+  } finally {
+    $("#refreshPrintersButton").disabled = false;
+    renderPrinterSettings(true);
+  }
+}
+
+async function scanBlePrinters() {
+  const plugin = getThermalPrinter();
+  if (!plugin) return;
+  $("#scanBlePrintersButton").disabled = true;
+  setPrinterStatus("Scanning for nearby BLE printers (up to 10 seconds)…");
+  try {
+    const result = await plugin.scan({ transport: "ble", timeoutMs: 10000 });
+    availablePrinters = (result.devices || []).map((device) => ({ ...device, transport: "ble" }));
+    renderPrinterSettings(true);
+    setPrinterStatus(availablePrinters.length
+      ? `Found ${availablePrinters.length} BLE printer${availablePrinters.length === 1 ? "" : "s"}. Choose one, then tap Use this printer.`
+      : "No named BLE printers found. If the printer supports Bluetooth SPP, pair it in Android settings and use Find paired printers.");
+  } catch (error) {
+    console.error("Could not scan for BLE printers.", error);
+    setPrinterStatus(printerErrorMessage(error, "BLE scan"), true);
+  } finally {
+    $("#scanBlePrintersButton").disabled = false;
+    renderPrinterSettings(true);
+  }
+}
+
+async function findUsbPrinters() {
+  const plugin = getThermalPrinter();
+  const button = $("#findUsbPrintersButton");
+  availablePrinters = [];
+  button.disabled = true;
+  setPrinterStatus(plugin
+    ? "Looking for connected USB printers…"
+    : "Choose the USB printer in your browser's device prompt…");
+  try {
+    if (plugin) {
+      const result = await plugin.list({ transport: "usb" });
+      availablePrinters = (result.devices || [])
+        .filter((device) => device.canPrint !== false)
+        .map((device) => ({ ...device, transport: "usb" }));
+      renderPrinterSettings(true);
+      setPrinterStatus(availablePrinters.length
+        ? `Found ${availablePrinters.length} USB printer${availablePrinters.length === 1 ? "" : "s"}. Choose one, then tap Use this printer.`
+        : "No compatible USB printer found. Connect it by USB and try again.");
+      return;
+    }
+    if (!canUseWebUSB()) {
+      setPrinterStatus("USB printing from the website requires HTTPS and WebUSB support.", true);
+      return;
+    }
+    const device = await navigator.usb.requestDevice({
+      filters: [{ classCode: 0 }, { classCode: 7 }, { classCode: 255 }],
+    });
+    availablePrinters = [{
+      transport: "webusb",
+      vendorId: device.vendorId,
+      productId: device.productId,
+      serialNumber: device.serialNumber || "",
+      name: device.productName || "USB printer",
+      webDevice: device,
+    }];
+    renderPrinterSettings(true);
+    setPrinterStatus(`Selected ${device.productName || "USB printer"}. Tap Use this printer to authorize and save it.`);
+  } catch (error) {
+    if (error && error.name === "NotFoundError") {
+      setPrinterStatus("USB printer selection was canceled.");
+    } else {
+      console.error("Could not find USB printers.", error);
+      setPrinterStatus(printerErrorMessage(error, "Finding USB printers"), true);
+    }
+  } finally {
+    renderPrinterSettings(true);
+  }
+}
+
+async function useSelectedPrinter() {
+  const selectedValue = $("#printerDeviceSelect").value;
+  const index = Number(selectedValue);
+  const device = availablePrinters[index];
+  if (selectedValue === "" || !Number.isInteger(index) || !device) {
+    setPrinterStatus("Choose an available printer first.", true);
+    return;
+  }
+  const transport = device.transport === "ble" || device.kind === "le"
+    ? "ble"
+    : device.transport === "usb" || device.transport === "webusb"
+      ? device.transport
+      : "bluetooth";
+  if (transport !== "usb" && transport !== "webusb" && !device.address) {
+    setPrinterStatus("The selected Bluetooth printer does not have a valid address.", true);
+    return;
+  }
+  const target = transport === "usb"
+    ? { transport, vendorId: Number(device.vendorId), productId: Number(device.productId) }
+    : transport === "webusb"
+      ? null
+      : { transport, address: device.address };
+  $("#savePrinterButton").disabled = true;
+  const previousSettings = printerSettings;
+  try {
+    if (transport === "webusb") {
+      await window.RaswantiThermalPrint.validateWebUsbDevice(device.webDevice);
+    } else {
+      const plugin = getThermalPrinter();
+      if (!plugin) throw new Error("This printer transport is only available in the Android app.");
+      const permission = await plugin.requestPermission(target);
+      if (permission && permission.granted === false) {
+        setPrinterStatus(transport === "usb"
+          ? "USB access was not granted. Reconnect the printer and approve access to use it."
+          : "Bluetooth permission was not granted. Allow it in Android settings and select the printer again.", true);
+        return;
+      }
+    }
+    printerSettings = {
+      ...printerSettings,
+      name: device.name || (transport === "usb" || transport === "webusb" ? "USB printer" : "Bluetooth printer"),
+      address: device.address || "",
+      transport,
+      vendorId: transport === "usb" || transport === "webusb" ? Number(device.vendorId) : null,
+      productId: transport === "usb" || transport === "webusb" ? Number(device.productId) : null,
+      serialNumber: transport === "usb" || transport === "webusb" ? device.serialNumber || "" : "",
+    };
+    if (persistPrinterSettings()) {
+      setPrinterStatus(`Selected ${printerSettings.name}. Bill and KOT printing will now send directly without asking again for each ticket.`);
+    } else {
+      printerSettings = previousSettings;
+      renderPrinterSettings(true);
+    }
+  } catch (error) {
+    console.error("Could not set the selected printer.", error);
+    setPrinterStatus(printerErrorMessage(error, "Selecting printer"), true);
+  } finally {
+    renderPrinterSettings(true);
+  }
+}
+
+async function sendTicketToPrinter(canvas, description) {
+  try {
+    await window.RaswantiThermalPrint.printCanvas(canvas, printerSettings, printerSettings);
+    notify(`${description} sent to ${printerSettings.name}.`);
+    return true;
+  } catch (error) {
+    console.error(`Could not print ${description.toLowerCase()}.`, error);
+    notify(printerErrorMessage(error, `Printing ${description.toLowerCase()}`));
+    return false;
+  }
+}
+
+function printUsingSystemDialog() {
+  if (hasSavedPrinter() && !hasConfiguredDirectPrinter()) {
+    notify("Direct printing is unavailable for this saved printer here. Opening the system print dialog.");
+  }
+  window.print();
+}
+
+async function printBill(bill) {
+  if (!bill) {
+    notify("That bill could not be found.");
+    return;
+  }
+  if (isPrintingReceipt) return;
+  isPrintingReceipt = true;
+  try {
+    if (!hasConfiguredDirectPrinter()) {
+      printUsingSystemDialog();
+      return;
+    }
+    const ticket = await window.RaswantiThermalPrint.renderReceipt(bill, printerSettings);
+    await sendTicketToPrinter(ticket.canvas, "Bill");
+  } catch (error) {
+    console.error("Could not prepare the bill for thermal printing.", error);
+    notify(error && error.message ? error.message : "Could not prepare the bill for printing.");
+  } finally {
+    isPrintingReceipt = false;
+  }
+}
+
+async function printKotTicket(kot) {
+  if (!hasConfiguredDirectPrinter()) {
+    printUsingSystemDialog();
+    return true;
+  }
+  try {
+    const ticket = window.RaswantiThermalPrint.renderKot(kot, printerSettings);
+    return await sendTicketToPrinter(ticket.canvas, "Kitchen ticket");
+  } catch (error) {
+    console.error("Could not prepare the kitchen ticket for thermal printing.", error);
+    notify(error && error.message ? error.message : "Could not prepare the kitchen ticket for printing.");
+    return false;
+  }
+}
+
+async function testPrinter() {
+  if (!hasSavedPrinter() || !hasConfiguredDirectPrinter()) {
+    notify("Select a printer in More before running a test print.");
+    return;
+  }
+  const testKOT = {
+    order: { modeLabel: "Printer setup", customer: "Test ticket" },
+    number: "TEST",
+    createdAt: new Date().toISOString(),
+    changes: [{ name: "Bluetooth print test", quantity: 1 }],
+    reprint: false,
+  };
+  try {
+    const ticket = window.RaswantiThermalPrint.renderKot(testKOT, printerSettings);
+    await sendTicketToPrinter(ticket.canvas, "Test ticket");
+  } catch (error) {
+    console.error("Could not prepare a printer test ticket.", error);
+    notify(error && error.message ? error.message : "Could not prepare a printer test ticket.");
+  }
+}
+
+function initializePrinterSettings() {
+  renderPrinterSettings();
+  $("#refreshPrintersButton").addEventListener("click", listPairedPrinters);
+  $("#scanBlePrintersButton").addEventListener("click", scanBlePrinters);
+  $("#findUsbPrintersButton").addEventListener("click", findUsbPrinters);
+  $("#savePrinterButton").addEventListener("click", useSelectedPrinter);
+  $("#testPrinterButton").addEventListener("click", testPrinter);
+  $("#printerDeviceSelect").addEventListener("change", () => {
+    const device = availablePrinters[Number($("#printerDeviceSelect").value)];
+    const canConfigure = device && (device.transport === "webusb" ? canUseWebUSB() : Boolean(getThermalPrinter()));
+    $("#savePrinterButton").disabled = !canConfigure || !$("#printerDeviceSelect").value;
+  });
+  $("#removePrinterButton").addEventListener("click", () => {
+    const previous = printerSettings;
+    printerSettings = {
+      ...printerSettings,
+      name: "",
+      address: "",
+      transport: "bluetooth",
+      vendorId: null,
+      productId: null,
+      serialNumber: "",
+    };
+    if (persistPrinterSettings()) {
+      setPrinterStatus("Printer removed. New bills and kitchen tickets will use the system print dialog.");
+    } else printerSettings = previous;
+  });
+  $("#printerPaperWidth").addEventListener("change", (event) => {
+    const previous = printerSettings;
+    printerSettings = { ...printerSettings, paperWidth: Number(event.target.value) };
+    if (!persistPrinterSettings()) {
+      printerSettings = previous;
+      renderPrinterSettings(true);
+    }
+  });
+  $("#printerDensity").addEventListener("change", (event) => {
+    const previous = printerSettings;
+    printerSettings = { ...printerSettings, density: Number(event.target.value) };
+    if (!persistPrinterSettings()) {
+      printerSettings = previous;
+      renderPrinterSettings(true);
+    }
+  });
+}
+
+function seedLocalQrPreviewTables() {
+  if (!IS_LOCAL_PREVIEW || localStorage.getItem(LOCAL_PREVIEW_SEED_KEY) === "1") return;
+  const seededTables = [...new Set([...tableNumbers, 1, 2, 3, 4])].sort((left, right) => left - right);
+  tableNumbers = seededTables;
+  try {
+    localStorage.setItem(STORAGE_KEYS.tables, JSON.stringify(seededTables));
+    localStorage.setItem(LOCAL_PREVIEW_SEED_KEY, "1");
+    tableQrTokens = readTableQrTokens(tableNumbers);
+  } catch (error) {
+    showNotice("Could not seed the four local preview tables. Check browser storage before testing QR ordering.");
+    console.error("Could not seed local QR preview tables.", error);
+  }
 }
 
 function initialize() {
@@ -1615,6 +2700,14 @@ function initialize() {
   }).format(new Date());
   elements.taxRate.value = String(taxRate);
   if ($("#moreTaxRate")) $("#moreTaxRate").value = String(taxRate);
+  initializePrinterSettings();
+  if (IS_LOCAL_PREVIEW) {
+    $("#homeView .trial-banner strong").textContent = "Local QR preview";
+    $("#homeView .trial-banner span").textContent = "This preview is isolated from live Supabase data.";
+  }
+  $("#qrOrderSettingsCard").hidden = !IS_LOCAL_PREVIEW;
+  $("#printTableQrsButton").addEventListener("click", printTableQrCodes);
+  renderTableQrCodes();
   renderTableControls();
   renderAll();
 }
@@ -1664,6 +2757,10 @@ document.addEventListener("click", (event) => {
         notify(`Table ${tableNumber} has a running order. Close that order before removing the table.`);
         return;
       }
+      if (incomingQrOrders.some((order) => Number(order.table) === tableNumber)) {
+        notify(`Table ${tableNumber} has a new QR order. Accept or reject it before removing the table.`);
+        return;
+      }
       if (elements.orderTableSelect.value === String(tableNumber) && orderCart.size > 0) {
         notify("Save or clear the current table order before removing this table.");
         return;
@@ -1672,6 +2769,8 @@ document.addEventListener("click", (event) => {
       const nextTables = tableNumbers.filter((number) => number !== tableNumber);
       if (!save(STORAGE_KEYS.tables, nextTables)) return;
       tableNumbers = nextTables;
+      removeTableQrToken(tableNumber);
+      renderTableQrCodes();
       if (activeOrderTable === String(tableNumber)) {
         loadTableOrder(tableNumbers.length ? String(tableNumbers[0]) : "");
       }
@@ -1686,6 +2785,18 @@ document.addEventListener("click", (event) => {
 
   if (target.closest("#addTableButton")) {
     addTable();
+    return;
+  }
+
+  const acceptQrOrderButton = target.closest("[data-qr-order-accept]");
+  if (acceptQrOrderButton) {
+    void handleLocalQrOrder(acceptQrOrderButton.dataset.qrOrderAccept, "accepted");
+    return;
+  }
+
+  const rejectQrOrderButton = target.closest("[data-qr-order-reject]");
+  if (rejectQrOrderButton) {
+    void handleLocalQrOrder(rejectQrOrderButton.dataset.qrOrderReject, "rejected");
     return;
   }
 
@@ -1798,6 +2909,7 @@ document.addEventListener("click", (event) => {
     products = nextProducts;
     cart.delete(product.id);
     renderAll();
+    if (elements.runningOrderDialog.open) renderOrderProducts();
     notify("Product deleted.");
     return;
   }
@@ -1920,6 +3032,7 @@ window.addEventListener("popstate", (event) => {
 $("#productSearch").addEventListener("input", renderProducts);
 $("#salesPeriod").addEventListener("change", renderDashboard);
 elements.billSearch.addEventListener("input", renderBills);
+$("#billOrderTypeFilter").addEventListener("change", renderBills);
 elements.discount.addEventListener("input", renderCart);
 elements.taxRate.addEventListener("input", () => {
   const nextRate = Number(elements.taxRate.value);
@@ -1945,7 +3058,10 @@ $("#backupButton").addEventListener("click", exportBackup);
 $("#addRunningOrderButton").addEventListener("click", () => openRunningOrderDialog());
 $("#viewClosedOrdersButton").addEventListener("click", () => setView("bills"));
 $("#orderItemSearch").addEventListener("input", renderOrderProducts);
+elements.orderItemCategory.addEventListener("change", renderOrderProducts);
 $("#addOrderCustomerButton").addEventListener("click", openCustomerDialog);
+$("#qrOrderSoundToggle").addEventListener("click", () => void toggleQrOrderAlerts());
+$("#qrOrderSoundTest").addEventListener("click", () => void testQrOrderAlert());
 $("#orderCustomerSelect").addEventListener("change", () => {
   const selectedCustomer = customers.find((customer) => customer && customer.id === $("#orderCustomerSelect").value);
   activeCustomerLoyaltyPercent = selectedCustomer ? Number(selectedCustomer.loyaltyDiscountPercent) || 0 : 0;
@@ -1955,7 +3071,7 @@ $("#saveRunningOrderButton").addEventListener("click", saveRunningOrder);
 $("#billOnlyRunningOrderButton").addEventListener("click", () => completeRunningOrder(editingRunningOrderId, false));
 $("#billPrintRunningOrderButton").addEventListener("click", () => completeRunningOrder(editingRunningOrderId, true));
 $("#previewKotButton").addEventListener("click", openKOTPreview);
-$("#printKotButton").addEventListener("click", printPendingKOT);
+$("#printKotButton").addEventListener("click", () => void printPendingKOT());
 elements.orderDiscount.addEventListener("input", renderOrderItems);
 elements.orderServiceCharge.addEventListener("input", renderOrderItems);
 $("#runningOrderSettingsButton").addEventListener("click", () => {
@@ -1974,7 +3090,7 @@ $("#moreTaxRate").addEventListener("input", () => {
   save(STORAGE_KEYS.taxRate, taxRate);
   renderCart();
 });
-$("#printReceiptButton").addEventListener("click", () => window.print());
+$("#printReceiptButton").addEventListener("click", () => void printBill(activeReceiptBill));
 elements.runningOrderDialog.addEventListener("cancel", (event) => {
   if (!persistActiveOrderDraft()) event.preventDefault();
 });
@@ -2023,6 +3139,7 @@ elements.productForm.addEventListener("submit", (event) => {
   if (existing && cart.has(existing.id)) cart.set(existing.id, { ...product, quantity: cart.get(existing.id).quantity });
   elements.productDialog.close();
   renderAll();
+  if (elements.runningOrderDialog.open) renderOrderProducts();
   notify(existing ? "Product updated." : "Product added.");
 });
 
@@ -2042,4 +3159,35 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-initialize();
+async function startApp() {
+  seedLocalQrPreviewTables();
+  await syncSupabaseToApp();
+  initialize();
+  if (IS_LOCAL_PREVIEW) {
+    await syncLocalQrConfig();
+    await refreshLocalQrOrders();
+    qrPollTimer = setInterval(() => void refreshLocalQrOrders(), 2500);
+    return;
+  }
+  if (!raswantiSupabase) return;
+  raswantiSupabase
+    .channel("raswanti-app-state")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "raswanti_app_state" },
+      () => {
+        void syncSupabaseToApp().then(() => renderAll());
+      },
+    )
+    .subscribe();
+}
+
+void startApp();
+
+if (!IS_LOCAL_PREVIEW && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((error) => {
+      console.error("Could not register offline service worker:", error);
+    });
+  });
+}

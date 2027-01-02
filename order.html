@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <title>Order at Raswanti</title>
+    <link rel="stylesheet" href="styles.css?v=20270102qr4" />
+    <script src="qr-order.js?v=20270102qr4" defer></script>
+  </head>
+  <body class="qr-order-page">
+    <main class="qr-order-shell">
+      <header class="qr-order-header">
+        <img src="assets/raswanti-logo.jpeg" alt="" />
+        <div>
+          <p class="eyebrow">RASWANTI ICE CREAM &amp; FAST FOOD</p>
+          <h1>Order at your table</h1>
+          <p class="muted" id="qrTableLabel">Loading table…</p>
+        </div>
+      </header>
+      <p class="qr-order-message" id="qrOrderMessage" role="status" aria-live="polite">Loading the menu…</p>
+      <section class="qr-cart-peek" id="qrCartPeek" aria-label="Current order" aria-live="polite">
+        <span class="qr-cart-peek-icon" aria-hidden="true">🛍</span>
+        <span class="qr-cart-peek-copy">
+          <strong id="qrPeekCount">Your order is empty</strong>
+          <span id="qrPeekHint">Choose something from the menu to get started.</span>
+        </span>
+        <strong class="qr-cart-peek-total" id="qrPeekTotal">₹0.00</strong>
+        <button class="qr-cart-peek-action" id="qrViewOrderButton" type="button">Browse menu</button>
+      </section>
+      <section class="qr-menu-section" id="qrMenuSection" aria-labelledby="qrMenuHeading">
+        <div class="qr-menu-heading">
+          <div><h2 id="qrMenuHeading">Menu</h2><p class="muted">Tap + to add, then adjust quantities right here.</p></div>
+          <select id="qrCategoryFilter" aria-label="Filter menu category" disabled><option value="">All items</option></select>
+        </div>
+        <div class="qr-menu-grid" id="qrMenuGrid"></div>
+      </section>
+      <section class="qr-cart-card" id="qrCartCard">
+        <h2 tabindex="-1">Your order</h2>
+        <div id="qrCartItems"><p class="muted">Your cart is empty.</p></div>
+        <div class="qr-cart-total"><span>Subtotal</span><strong id="qrSubtotal">₹0.00</strong></div>
+        <div class="qr-cart-total"><span>GST</span><strong id="qrTax">₹0.00</strong></div>
+        <div class="qr-cart-grand"><span>Total to pay at counter</span><strong id="qrTotal">₹0.00</strong></div>
+        <form id="qrOrderForm">
+          <label>Your name (optional)<input id="qrCustomerName" maxlength="80" autocomplete="name" /></label>
+          <label>Special instructions (optional)<textarea id="qrOrderNote" maxlength="300" rows="2" placeholder="Any notes for the kitchen?"></textarea></label>
+          <button class="button button-primary" id="qrSubmitButton" type="submit" disabled>Send order to staff</button>
+        </form>
+      </section>
+      <footer class="qr-order-footer">Please wait for staff to confirm your order. Payment is collected at the counter.</footer>
+    </main>
+  </body>
+</html>

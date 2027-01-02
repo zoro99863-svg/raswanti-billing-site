@@ -9,9 +9,17 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
-    <link rel="stylesheet" href="styles.css?v=20261226q" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/jpeg" href="assets/raswanti-logo.jpeg" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="stylesheet" href="styles.css?v=20270102qr3" />
     <script src="assets/ocr/tesseract.min.js" defer></script>
-    <script src="app.js?v=20261226q" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+    <script src="thermal-print.js?v=20270102qr1" defer></script>
+    <script src="order-reporting.js?v=20270102qr1" defer></script>
+    <script src="qr-code.js?v=20270102qr1" defer></script>
+    <script src="app.js?v=20270102qr3" defer></script>
   </head>
   <body>
     <aside class="sidebar">
@@ -38,7 +46,7 @@
         <button class="sidebar-toggle" type="button" aria-label="Toggle menu">‹</button>
         <h1 id="topbarTitle">Home</h1>
         <div class="header-tools">
-          <span class="local-badge"><span aria-hidden="true"></span> Saved on this device</span>
+          <span class="local-badge"><span aria-hidden="true"></span><span id="syncStatus">Connecting to cloud…</span></span>
         </div>
       </header>
       <div id="notice" class="notice" role="status" hidden></div>
@@ -46,7 +54,7 @@
       <main>
         <section id="homeView" class="view dashboard-view">
           <div class="trial-banner">
-            <div><strong>Local in-house billing</strong><span>Complete billing, items and reports run entirely on this device.</span></div>
+            <div><strong>Shared cloud billing</strong><span>Menu, bills, customers, and orders sync through Supabase.</span></div>
             <button class="button trial-button" type="button" data-view="billing">Start new sale</button>
           </div>
           <div class="metric-grid">
@@ -150,6 +158,21 @@
             <button class="button button-primary" type="button" id="addRunningOrderButton">＋ Add order</button>
           </div>
         </div>
+        <section class="qr-incoming-panel" id="qrIncomingPanel" hidden>
+          <div class="qr-incoming-heading"><div><h2>New QR orders</h2><p class="muted" id="qrIncomingStatus">Waiting for table orders…</p></div><span class="qr-incoming-count" id="qrIncomingCount">0</span></div>
+          <div class="qr-alert-controls">
+            <div>
+              <strong>Order sound alert</strong>
+              <p id="qrOrderSoundStatus" role="status" aria-live="polite">Sound alerts are off. Enable and test this staff device before service.</p>
+              <p class="muted">Strong repeating chime and vibration where supported. Sound follows device media volume.</p>
+            </div>
+            <div class="qr-alert-buttons">
+              <button class="button button-primary" id="qrOrderSoundToggle" type="button" aria-pressed="false">Enable sound alerts</button>
+              <button class="button button-outline" id="qrOrderSoundTest" type="button" disabled>Test sound</button>
+            </div>
+          </div>
+          <div class="qr-incoming-grid" id="qrIncomingOrders"></div>
+        </section>
         <div class="running-tabs" id="runningTabs">
           <button class="active" type="button" data-running-filter="all">All orders</button>
           <button type="button" data-running-filter="dine-in">Dine-in</button>
@@ -171,10 +194,27 @@
             <span aria-hidden="true">⌕</span>
             <input id="billSearch" type="search" placeholder="Search bill number or customer..." autocomplete="off" />
           </label>
+          <select id="billOrderTypeFilter" class="report-filter" aria-label="Filter bills by order type">
+            <option value="all">All order types</option>
+            <option value="dine-in">Dine-in</option>
+            <option value="takeaway">Takeaway</option>
+            <option value="delivery">Delivery</option>
+            <option value="counter">Counter sale</option>
+            <option value="unrecorded">Not recorded</option>
+          </select>
         </div>
+        <section class="order-type-report-card">
+          <div class="card-title"><strong>Sales by order type</strong><span>Completed bills</span></div>
+          <div class="table-wrap order-type-table-wrap">
+            <table>
+              <thead><tr><th>Order type</th><th>Orders</th><th>Items sold</th><th class="align-right">Sales</th></tr></thead>
+              <tbody id="orderTypeRows"></tbody>
+            </table>
+          </div>
+        </section>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Bill number</th><th>Date &amp; time</th><th>Customer</th><th>Payment</th><th class="align-right">Total</th><th></th></tr></thead>
+            <thead><tr><th>Bill number</th><th>Date &amp; time</th><th>Order type</th><th>Customer</th><th>Payment</th><th class="align-right">Total</th><th></th></tr></thead>
             <tbody id="billRows"></tbody>
           </table>
           <p class="empty-state" id="emptyBills" hidden>No completed bills yet.</p>
@@ -208,6 +248,31 @@
           <section class="settings-card"><span class="settings-icon">▦</span><div><strong>Product menu</strong><p>Add, edit or remove items sold at the counter.</p></div><button class="button button-outline" type="button" data-view="products">Manage items</button></section>
           <section class="settings-card"><span class="settings-icon">⇩</span><div><strong>Export backup</strong><p>Download products and completed bills as JSON.</p></div><button class="button button-outline" id="backupButton" type="button">Export backup</button></section>
           <section class="settings-card"><span class="settings-icon">₹</span><div><strong>GST settings</strong><p>Set a default GST rate for every new bill.</p></div><label class="settings-rate"><input id="moreTaxRate" type="number" min="0" max="28" step="0.1" value="0" />%</label></section>
+          <section class="settings-card printer-settings-card">
+            <span class="settings-icon" aria-hidden="true">▤</span>
+            <div><strong>Receipt printer</strong><p>Set up USB printers here or pair Bluetooth printers in Android settings. After one-time setup, bills and kitchen tickets print directly without asking again for each ticket.</p></div>
+            <label class="printer-setting"><span>Paper width</span><select id="printerPaperWidth" disabled><option value="58">58 mm (2 inch)</option><option value="80">80 mm</option></select></label>
+            <label class="printer-setting"><span>Print darkness</span><select id="printerDensity" disabled><option value="150">Light</option><option value="180" selected>Normal</option><option value="205">Dark</option></select></label>
+            <div class="printer-settings-actions">
+              <button class="button button-outline" id="refreshPrintersButton" type="button" disabled>Find paired printers</button>
+              <button class="button button-outline" id="scanBlePrintersButton" type="button" disabled>Scan nearby BLE</button>
+              <button class="button button-outline" id="findUsbPrintersButton" type="button" disabled>Connect USB printer</button>
+              <select id="printerDeviceSelect" aria-label="Available printers" disabled><option value="">No printer selected</option></select>
+              <button class="button button-primary" id="savePrinterButton" type="button" disabled>Use this printer</button>
+              <button class="button button-outline" id="testPrinterButton" type="button" disabled>Print test</button>
+              <button class="button button-outline" id="removePrinterButton" type="button" hidden>Remove printer</button>
+            </div>
+            <p class="printer-status" id="printerStatus" role="status" aria-live="polite">USB printing on the website requires HTTPS and a WebUSB-capable browser. Android and browser security require approval during setup; tickets do not prompt each time. Verify printer compatibility with a test print.</p>
+          </section>
+          <section class="settings-card qr-order-settings-card" id="qrOrderSettingsCard" hidden>
+            <span class="settings-icon" aria-hidden="true">▦</span>
+            <div><strong>Table QR ordering · local preview</strong><p>Each table gets a unique QR menu link. Guests submit orders for staff review and pay at the counter. Preview orders are stored only in the local development server.</p></div>
+            <div class="qr-table-codes" id="qrTableCodes"></div>
+            <div class="printer-settings-actions">
+              <button class="button button-outline" id="printTableQrsButton" type="button">Print all table QR codes</button>
+            </div>
+            <p class="printer-status" id="qrPreviewStatus" role="status" aria-live="polite">Preparing local table QR codes…</p>
+          </section>
         </div>
       </section>
     </main>
@@ -227,6 +292,7 @@
         <section class="order-menu">
           <div class="order-search-row">
             <label class="search-box"><span aria-hidden="true">⌕</span><input id="orderItemSearch" type="search" placeholder="Search or quick add items..." /></label>
+            <select id="orderItemCategory" class="order-category-filter" aria-label="Filter items by category"><option value="">All categories</option></select>
             <button class="button button-outline" type="button" data-open-product>＋ Add item</button>
           </div>
           <div class="order-products" id="orderProducts"></div>
@@ -250,6 +316,7 @@
             <select id="orderTableSelect" aria-label="Select table"><option value="">Select Table</option></select>
             <select id="orderCustomerSelect" aria-label="Select customer"><option value="">Select Customer</option></select>
           </div>
+          <label class="order-note-field"><span>Kitchen note</span><textarea id="orderNote" rows="2" maxlength="300" placeholder="Special instructions"></textarea></label>
           <button class="customer-add-button" id="addOrderCustomerButton" type="button">＋ Add customer</button>
           <div class="order-items" id="orderItems"></div>
           <button class="button button-outline kot-preview-button" id="previewKotButton" type="button">Print KOT</button>
@@ -403,7 +470,7 @@
         <button class="button button-outline" id="printReceiptButton" type="button">Print bill</button>
         <button class="button button-primary" type="button" data-close-dialog>Done</button>
       </div>
-      <p class="print-help no-print">Your device's print dialog will open. Select your receipt printer and paper size there.</p>
+      <p class="print-help no-print">A configured Android printer prints directly. Otherwise your device's print dialog opens.</p>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
